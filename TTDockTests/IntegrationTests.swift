@@ -78,9 +78,8 @@ final class IntegrationTests: XCTestCase {
         // Then
         XCTAssertFalse(apps.isEmpty, "应该有 Dock 应用")
         
-        // Finder 应该在列表中
-        let hasKnifer = apps.contains { $0.bundleIdentifier == "com.apple.finder" }
-        XCTAssertTrue(hasKnifer, "Finder 应该在 Dock 应用列表中")
+        let hasFinder = apps.contains { $0.bundleIdentifier == "com.apple.finder" }
+        XCTAssertTrue(hasFinder, "Finder 应该在 Dock 应用列表中")
         
         print("📱 Dock 应用 (\(apps.count) 个):")
         for app in apps {
@@ -106,7 +105,7 @@ final class IntegrationTests: XCTestCase {
         let initialHidden = finder.isHidden
         print("📍 Finder 初始状态: isHidden=\(initialHidden)")
         
-        // When: 第一次切换
+        // When: 第一次切换 (模拟在前台点击)
         service.toggleApp(finder)
         Thread.sleep(forTimeInterval: 0.3)
         
@@ -164,7 +163,6 @@ final class IntegrationTests: XCTestCase {
         
         // Then
         print("📍 辅助功能权限: \(hasPermission)")
-        // 不验证具体值，因为取决于系统设置
     }
     
     // MARK: - 测试: 状态打印
@@ -175,53 +173,78 @@ final class IntegrationTests: XCTestCase {
         service.printStatus()
     }
     
-    // MARK: - 场景测试
+    // MARK: - 场景测试: Windows 11 风格切换
     
-    /// 场景测试: 完整的使用流程
-    func test_scenario_fullUsageFlow() {
-        print("\n🎬 场景测试: 完整使用流程\n")
+    /// 场景测试: 完整的 Windows 11 风格切换流程
+    func test_scenario_windows11StyleToggle() {
+        print("\n🎬 场景测试: Windows 11 风格切换\n")
         
         // 1. 启动服务
         print("1️⃣ 启动服务")
         service.start()
         XCTAssertTrue(service.isRunning)
         
-        // 2. 获取应用列表
-        print("2️⃣ 获取 Dock 应用")
-        let apps = service.getDockApps()
-        XCTAssertFalse(apps.isEmpty)
-        
-        // 3. 选择一个应用进行测试（选择 Finder）
-        guard let testApp = apps.first(where: { $0.bundleIdentifier == "com.apple.finder" }) else {
+        // 2. 获取测试应用
+        guard let testApp = service.getDockApps().first(where: { $0.bundleIdentifier == "com.apple.finder" }) else {
             print("⚠️ 找不到 Finder，跳过测试")
             return
         }
-        print("3️⃣ 测试应用: \(testApp.localizedName ?? "unknown")")
+        print("2️⃣ 测试应用: \(testApp.localizedName ?? "unknown")")
         
-        // 4. 确保应用可见
-        print("4️⃣ 确保应用可见")
+        // 3. 确保应用可见并在前台
+        print("3️⃣ 确保应用在前台")
         testApp.unhide()
         testApp.activate(options: [.activateIgnoringOtherApps])
-        Thread.sleep(forTimeInterval: 0.2)
-        
-        // 5. 第一次切换（隐藏）
-        print("5️⃣ 第一次切换（期望隐藏）")
-        service.toggleApp(testApp)
         Thread.sleep(forTimeInterval: 0.3)
-        print("   结果: isHidden=\(testApp.isHidden)")
         
-        // 6. 第二次切换（显示）
-        print("6️⃣ 第二次切换（期望显示）")
-        service.toggleApp(testApp)
+        // 4. 模拟点击（应用在前台）→ 应该隐藏
+        print("4️⃣ 点击前台应用（期望隐藏）")
+        // 直接调用 stateTracker 来模拟正确的场景
+        service.stateTracker.performToggle(for: testApp, wasAlreadyFrontmost: true)
         Thread.sleep(forTimeInterval: 0.3)
-        print("   结果: isHidden=\(testApp.isHidden)")
+        print("   结果: isHidden=\(testApp.isHidden), wasHiddenByUser=\(service.stateTracker.wasHiddenByUser(bundleId: "com.apple.finder"))")
         
-        // 7. 停止服务
-        print("7️⃣ 停止服务")
+        // 5. 再次点击（应用被隐藏）→ 应该显示
+        print("5️⃣ 点击被隐藏的应用（期望显示）")
+        service.stateTracker.performToggle(for: testApp, wasAlreadyFrontmost: false)
+        Thread.sleep(forTimeInterval: 0.3)
+        print("   结果: isHidden=\(testApp.isHidden), wasHiddenByUser=\(service.stateTracker.wasHiddenByUser(bundleId: "com.apple.finder"))")
+        
+        // 6. 停止服务
+        print("6️⃣ 停止服务")
         service.stop()
         XCTAssertFalse(service.isRunning)
         
         print("\n✅ 场景测试完成\n")
     }
+    
+    /// 场景测试: 首次点击非前台应用不应隐藏
+    func test_scenario_firstClickOnBackgroundApp() {
+        print("\n🎬 场景测试: 首次点击非前台应用\n")
+        
+        service.start()
+        
+        guard let finder = service.getDockApps().first(where: { $0.bundleIdentifier == "com.apple.finder" }) else {
+            print("⚠️ 找不到 Finder")
+            return
+        }
+        
+        // 确保 Finder 可见但不在前台（激活 TTDock 或其他应用）
+        finder.unhide()
+        Thread.sleep(forTimeInterval: 0.2)
+        
+        // 清除之前的状态
+        service.stateTracker.clearHiddenState(bundleId: "com.apple.finder")
+        
+        // 模拟点击不在前台的应用
+        print("点击不在前台的 Finder (wasAlreadyFrontmost=false)")
+        service.stateTracker.performToggle(for: finder, wasAlreadyFrontmost: false)
+        
+        // 验证：不应该被标记为隐藏
+        XCTAssertFalse(service.stateTracker.wasHiddenByUser(bundleId: "com.apple.finder"),
+                       "首次点击非前台应用不应被标记为隐藏")
+        
+        service.stop()
+        print("\n✅ 场景测试完成\n")
+    }
 }
-

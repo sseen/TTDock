@@ -2,13 +2,26 @@
 
 ## 📋 功能概述
 
-TTDock 实现类似 Windows 11 的 Dock 栏切换功能：
+TTDock 为 macOS Dock 上的**所有应用**提供 Windows 11 风格的点击切换功能。
 
-| 场景 | 行为 |
-|------|------|
-| 窗口隐藏 | 点击 Dock 图标 → 显示窗口 |
-| 窗口可见且在前台 | 点击 Dock 图标 → 隐藏窗口 |
-| 窗口可见但在后台 | 点击 Dock 图标 → 将窗口带到前台 |
+### 切换逻辑
+
+| 场景 | 用户操作 | 结果 |
+|------|----------|------|
+| 应用在前台且可见 | 点击 Dock 图标 | 🔽 **隐藏**应用 |
+| 应用被隐藏 | 点击 Dock 图标 | 🔼 **显示**应用 |
+| 应用可见但不在前台 | 点击 Dock 图标 | 🔼 macOS **激活**应用（无额外操作） |
+
+### 关键设计
+
+```
+🔑 核心判断依据：wasAlreadyFrontmost
+
+当检测到 Dock 点击时：
+1. 记录点击前的最前端应用 (frontAppBeforeClick)
+2. 判断被点击应用是否 == frontAppBeforeClick
+3. 只有当 wasAlreadyFrontmost == true 时才执行隐藏
+```
 
 ---
 
@@ -16,28 +29,36 @@ TTDock 实现类似 Windows 11 的 Dock 栏切换功能：
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                        AppDelegate                          │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │  applicationShouldHandleReopen(_:hasVisibleWindows:) │   │
-│  └──────────────────────┬──────────────────────────────┘   │
-│                         │                                   │
-│                         ▼                                   │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │              WindowStateManager                      │   │
-│  │  ┌─────────────────────────────────────────────┐    │   │
-│  │  │  toggleMainWindow()                          │    │   │
-│  │  │  - isAnyWindowVisible()                      │    │   │
-│  │  │  - isAppInForeground()                       │    │   │
-│  │  │  - showAllWindows() / hideAllWindows()       │    │   │
-│  │  └─────────────────────────────────────────────┘    │   │
-│  └──────────────────────┬──────────────────────────────┘   │
-│                         │                                   │
-│                         ▼                                   │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │              WindowProviding (Protocol)              │   │
-│  │  - NSApplication.shared (生产环境)                    │   │
-│  │  - MockWindowProvider (测试环境)                      │   │
-│  └─────────────────────────────────────────────────────┘   │
+│                      TTDockService                          │
+│                     (主服务，单例)                            │
+├─────────────────────────────────────────────────────────────┤
+│                                                              │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │              DockClickMonitor                        │    │
+│  │  - 监听全局鼠标点击                                    │    │
+│  │  - 检测 Dock 区域                                     │    │
+│  │  - 记录 frontAppBeforeClick                          │    │
+│  │  - 回调: (bundleId, wasAlreadyFrontmost)              │    │
+│  └──────────────────────┬──────────────────────────────┘    │
+│                         │                                    │
+│                         ▼                                    │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │              AppStateTracker                         │    │
+│  │  - 追踪 hiddenByUserStates                           │    │
+│  │  - determineAction(app, wasAlreadyFrontmost)         │    │
+│  │  - performToggle()                                   │    │
+│  └──────────────────────┬──────────────────────────────┘    │
+│                         │                                    │
+│                         ▼                                    │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │              AppWindowController                     │    │
+│  │  - hideApp() / unhideApp() / activateApp()           │    │
+│  └─────────────────────────────────────────────────────┘    │
+│                                                              │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │              RunningAppsManager                      │    │
+│  │  - getDockApps() / findApp()                         │    │
+│  └─────────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -48,208 +69,148 @@ TTDock 实现类似 Windows 11 的 Dock 栏切换功能：
 ```
 TTDock/
 ├── TTDock/
-│   ├── AppDelegate.swift          # 应用入口，处理 Dock 点击
-│   ├── WindowStateManager.swift   # 核心逻辑，管理窗口状态
-│   ├── ViewController.swift       # 视图控制器
-│   └── Assets.xcassets/           # 资源文件
+│   ├── AppDelegate.swift           # 应用入口
+│   ├── WindowStateManager.swift    # TTDock 自身窗口管理
+│   ├── RunningAppsManager.swift    # 运行应用管理
+│   ├── AppWindowController.swift   # 应用窗口控制
+│   ├── DockClickMonitor.swift      # Dock 点击监听
+│   ├── AppStateTracker.swift       # 应用状态追踪
+│   └── TTDockService.swift         # 主服务
 ├── TTDockTests/
-│   ├── WindowStateManagerTests.swift  # 窗口状态管理器单元测试
-│   └── AppDelegateTests.swift         # AppDelegate 测试
-└── DEVELOPMENT.md                 # 本文档
+│   ├── WindowStateManagerTests.swift
+│   ├── RunningAppsManagerTests.swift
+│   ├── AppWindowControllerTests.swift
+│   ├── DockClickMonitorTests.swift
+│   ├── AppStateTrackerTests.swift
+│   └── IntegrationTests.swift
+└── DEVELOPMENT.md
 ```
 
 ---
 
-## 🧪 TDD 开发流程
+## 🧪 TDD 测试用例
 
-### 阶段 1: 测试基础设施
+### AppStateTracker 测试
 
-**目标**: 建立测试环境
+| 测试方法 | 描述 |
+|----------|------|
+| `test_wasHiddenByUser_initially_shouldBeFalse` | 初始状态应为未隐藏 |
+| `test_markAsHiddenByUser_shouldSetStateToTrue` | 标记隐藏后状态为 true |
+| `test_clearHiddenState_shouldSetStateToFalse` | 清除标记后状态为 false |
+| `test_stateTracking_shouldBeIndependentPerApp` | 不同应用状态独立 |
+| `test_determineAction_whenWasHiddenByUser_shouldShow` | 被隐藏的应用应显示 |
+| `test_determineAction_whenWasAlreadyFrontmost_shouldHide` | **前台应用应隐藏** |
+| `test_determineAction_whenNotAlreadyFrontmost_shouldDoNothing` | **非前台应用无操作** |
+| `test_performToggle_hideShowCycle` | 隐藏-显示循环 |
+| `test_performToggle_firstClickOnNonFrontApp_shouldNotHide` | 首次点击非前台应用不隐藏 |
 
-**步骤**:
-1. 在 Xcode 中添加 Test Target: `File → New → Target → Unit Testing Bundle`
-2. 命名为 `TTDockTests`
-3. 将测试文件添加到 Target
+### DockClickMonitor 测试
 
-### 阶段 2: WindowStateManager (核心)
+| 测试方法 | 描述 |
+|----------|------|
+| `test_getDockProcess_shouldReturnDockApp` | 获取 Dock 进程 |
+| `test_getDockFrame_shouldReturnValidFrame` | 获取 Dock 区域 |
+| `test_isPointInDock_whenInDock_shouldReturnTrue` | 点击在 Dock 内 |
+| `test_isPointInDock_whenOutsideDock_shouldReturnFalse` | 点击在 Dock 外 |
+| `test_startMonitoring_withPermission_shouldStart` | 启动监听 |
+| `test_clickHandler_shouldReceiveCorrectParameters` | 回调参数正确 |
 
-**测试文件**: `TTDockTests/WindowStateManagerTests.swift`
+### 集成测试
 
-**测试用例**:
-
-| 测试方法 | 描述 | 预期结果 |
-|----------|------|----------|
-| `test_isAnyWindowVisible_whenNoWindows_shouldReturnFalse` | 没有窗口时 | 返回 false |
-| `test_isAnyWindowVisible_whenHasVisibleWindow_shouldReturnTrue` | 有可见窗口时 | 返回 true |
-| `test_toggleMainWindow_whenHidden_shouldShowWindow` | 窗口隐藏时切换 | 显示窗口 |
-| `test_toggleMainWindow_whenVisibleAndFront_shouldHideWindow` | 窗口可见且前台时切换 | 隐藏窗口 |
-| `test_toggleMainWindow_whenVisibleButNotFront_shouldBringToFront` | 窗口可见但后台时切换 | 带到前台 |
-
-**运行测试**:
-```bash
-# 使用 xcodebuild 运行测试
-xcodebuild test -project TTDock.xcodeproj -scheme TTDock -destination 'platform=macOS'
-
-# 或在 Xcode 中按 Cmd+U
-```
-
-### 阶段 3: Dock 点击事件处理
-
-**测试文件**: `TTDockTests/AppDelegateTests.swift`
-
-**核心方法**:
-```swift
-func applicationShouldHandleReopen(_ sender: NSApplication, 
-                                    hasVisibleWindows flag: Bool) -> Bool
-```
-
-**说明**:
-- 此方法在用户点击 Dock 图标时被系统调用
-- 返回 `true` 表示我们自己处理事件，阻止系统默认行为
-- 内部调用 `WindowStateManager.toggleMainWindow()` 执行切换逻辑
-
-### 阶段 4: 集成测试
-
-**测试文件**: `TTDockTests/AppDelegateTests.swift` - `DockToggleIntegrationTests`
-
-**测试场景**:
-1. ✅ 窗口隐藏 → 点击 Dock → 显示窗口
-2. ✅ 窗口可见且前台 → 点击 Dock → 隐藏窗口
-3. ✅ 窗口可见但后台 → 点击 Dock → 带到前台
-
----
-
-## 🔧 在 Xcode 中添加测试 Target
-
-### 步骤 1: 创建测试 Target
-
-1. 打开 `TTDock.xcodeproj`
-2. 菜单: `File` → `New` → `Target...`
-3. 选择 `macOS` → `Unit Testing Bundle`
-4. 产品名称: `TTDockTests`
-5. 点击 `Finish`
-
-### 步骤 2: 添加测试文件
-
-1. 将 `TTDockTests/` 文件夹中的文件拖入 Xcode 项目
-2. 确保勾选 `TTDockTests` Target
-3. 在 Build Settings 中确保 `@testable import TTDock` 可用
-
-### 步骤 3: 运行测试
-
-- 快捷键: `Cmd + U`
-- 或点击 Test Navigator (Cmd + 6) 中的测试
+| 测试方法 | 描述 |
+|----------|------|
+| `test_scenario_windows11StyleToggle` | Windows 11 风格完整流程 |
+| `test_scenario_firstClickOnBackgroundApp` | 首次点击后台应用场景 |
 
 ---
 
 ## 📝 核心代码说明
 
-### WindowProviding 协议
+### DockClickMonitor.ClickHandler
 
 ```swift
-protocol WindowProviding {
-    var windows: [NSWindow] { get }
-    var mainWindow: NSWindow? { get }
-    var keyWindow: NSWindow? { get }
-    var isActive: Bool { get }
+/// 点击回调类型
+/// - 参数1: bundleId - 被点击应用的 bundle identifier
+/// - 参数2: wasAlreadyFrontmost - 点击前应用是否已在最前端
+typealias ClickHandler = (String, Bool) -> Void
+```
+
+### AppStateTracker.determineAction
+
+```swift
+func determineAction(for app: NSRunningApplication, 
+                     wasAlreadyFrontmost: Bool) -> AppToggleAction {
     
-    func activate(ignoringOtherApps flag: Bool)
-    func hide(_ sender: Any?)
-}
-```
-
-**设计目的**:
-- 依赖注入: 便于单元测试时注入 Mock 对象
-- 解耦: `WindowStateManager` 不直接依赖 `NSApplication`
-- 可测试性: 可以模拟各种窗口状态
-
-### WindowStateManager.toggleMainWindow()
-
-```swift
-func toggleMainWindow() {
-    let hasVisibleWindows = isAnyWindowVisible()
-    let isInForeground = isAppInForeground()
+    // 1. 之前被用户隐藏 → 显示
+    if wasHiddenByUser { return .show }
     
-    if !hasVisibleWindows {
-        showAllWindows()       // 情况 1: 显示
-    } else if isInForeground {
-        hideAllWindows()       // 情况 2: 隐藏
-    } else {
-        bringToFront()         // 情况 3: 激活
-    }
+    // 2. 当前隐藏状态 → 显示
+    if isHidden { return .show }
+    
+    // 3. 🔑 点击前就在前台 → 隐藏
+    if wasAlreadyFrontmost { return .hide }
+    
+    // 4. 点击前不在前台 → 无操作（让 macOS 处理）
+    return .none
 }
 ```
 
 ---
 
-## 🐛 常见问题
+## 🐛 问题修复记录
 
-### Q: 为什么使用 `applicationShouldHandleReopen` 而不是其他方法？
+### 问题 1: 首次点击先显示后隐藏
 
-**A**: 这是 macOS 官方提供的处理 Dock 点击的正确方法。当用户点击 Dock 中已运行应用的图标时，系统会调用此委托方法。
+**症状**: 点击一个可见但不在前台的应用时，先显示然后立即隐藏
 
-### Q: 为什么返回 `true`？
+**原因**: 
+- macOS 先激活应用（显示）
+- 我们的代码检测到应用现在是 frontmost
+- 错误地执行了隐藏操作
 
-**A**: 返回 `true` 告诉系统我们已经处理了此事件，不需要执行默认行为（如显示所有最小化的窗口）。
+**解决方案**:
+- 在点击前记录 `frontAppBeforeClick`
+- 传递 `wasAlreadyFrontmost` 参数
+- 只有当 `wasAlreadyFrontmost == true` 时才隐藏
 
-### Q: 如何处理多窗口应用？
+### 问题 2: 隐藏后无法显示
 
-**A**: `WindowStateManager` 已经考虑了多窗口场景:
-- `isAnyWindowVisible()` 检查所有窗口
-- `showAllWindows()` 显示所有隐藏的窗口
-- `hideAllWindows()` 调用 `NSApplication.hide()` 隐藏整个应用
+**症状**: 点击隐藏应用，再次点击无法显示
 
----
+**原因**: 
+- `NSApplication.hide()` 后 `isVisible` 仍为 true
+- 检测逻辑错误
 
-## 🚀 扩展功能
-
-### 添加菜单项支持
-
-在 `Main.storyboard` 中:
-1. 添加菜单项 "切换窗口"
-2. 连接到 `AppDelegate.toggleWindowVisibility(_:)`
-3. 设置快捷键 (如 `Cmd + H` 替代系统默认)
-
-### 添加状态栏支持
-
-```swift
-// 在 AppDelegate 中添加
-var statusItem: NSStatusItem?
-
-func setupStatusBar() {
-    statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    statusItem?.button?.image = NSImage(systemSymbolName: "app.fill", accessibilityDescription: nil)
-    statusItem?.button?.action = #selector(toggleFromStatusBar)
-}
-
-@objc func toggleFromStatusBar() {
-    windowStateManager.toggleMainWindow()
-}
-```
+**解决方案**:
+- 使用 `wasHiddenByUser` 状态追踪
+- 优先检查我们自己的隐藏标记
 
 ---
 
-## ✅ 测试检查清单
+## ⚙️ 系统要求
 
-- [ ] `test_isAnyWindowVisible_whenNoWindows_shouldReturnFalse` ✓
-- [ ] `test_isAnyWindowVisible_whenHasVisibleWindow_shouldReturnTrue` ✓
-- [ ] `test_isAnyWindowVisible_whenWindowHidden_shouldReturnFalse` ✓
-- [ ] `test_isAppInForeground_whenHasKeyWindow_shouldReturnTrue` ✓
-- [ ] `test_isAppInForeground_whenNotActive_shouldReturnFalse` ✓
-- [ ] `test_toggleMainWindow_whenHidden_shouldShowWindow` ✓
-- [ ] `test_toggleMainWindow_whenVisibleAndFront_shouldHideWindow` ✓
-- [ ] `test_toggleMainWindow_whenVisibleButNotFront_shouldBringToFront` ✓
-- [ ] `test_toggleMainWindow_whenNoMainWindow_shouldNotCrash` ✓
-- [ ] `test_showAllWindows_shouldMakeAllWindowsVisible` ✓
-- [ ] `test_hideAllWindows_shouldHideApp` ✓
-- [ ] `test_applicationShouldHandleReopen_shouldReturnTrue` ✓
-- [ ] `test_dockClickToggle_fullFlow` (集成测试) ✓
+### 权限
+
+1. **辅助功能权限** (Accessibility)
+   - 监听全局鼠标事件
+   - 检测 Dock 区域
+   - 获取点击的应用
+
+2. **关闭 App Sandbox**
+   - 需要访问其他应用
+   - 需要使用全局事件监听
+
+### 配置步骤
+
+1. 在 Xcode 中: Target → Signing & Capabilities
+2. 删除 "App Sandbox" capability
+3. 首次运行时授权辅助功能权限
 
 ---
 
 ## 📚 参考资料
 
-- [NSApplicationDelegate - Apple Developer](https://developer.apple.com/documentation/appkit/nsapplicationdelegate)
-- [applicationShouldHandleReopen - Apple Developer](https://developer.apple.com/documentation/appkit/nsapplicationdelegate/1428638-applicationshouldhandlereopen)
-- [NSWindow - Apple Developer](https://developer.apple.com/documentation/appkit/nswindow)
-
+- [NSRunningApplication](https://developer.apple.com/documentation/appkit/nsrunningapplication)
+- [NSWorkspace](https://developer.apple.com/documentation/appkit/nsworkspace)
+- [AXUIElement](https://developer.apple.com/documentation/applicationservices/axuielement)
+- [NSEvent.addGlobalMonitorForEvents](https://developer.apple.com/documentation/appkit/nsevent/1535472-addglobalmonitorforevents)

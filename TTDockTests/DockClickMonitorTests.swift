@@ -3,7 +3,7 @@
 //  TTDockTests
 //
 //  Created by TTDock on 2025/12/08.
-//  阶段 3: Dock 点击监听器测试 (TDD - Red Phase)
+//  阶段 3: Dock 点击监听器测试 (TDD)
 //
 
 import XCTest
@@ -26,7 +26,7 @@ final class DockClickMonitorTests: XCTestCase {
         super.tearDown()
     }
     
-    // MARK: - 测试: Dock 区域检测
+    // MARK: - 测试: Dock 进程检测
     
     /// 测试: 获取 Dock 进程
     func test_getDockProcess_shouldReturnDockApp() {
@@ -44,11 +44,12 @@ final class DockClickMonitorTests: XCTestCase {
         let frame = sut.getDockFrame()
         
         // Then
-        // Dock frame 应该有合理的尺寸
         print("📍 Dock frame: \(frame)")
         XCTAssertGreaterThan(frame.width, 0, "Dock 宽度应该大于 0")
         XCTAssertGreaterThan(frame.height, 0, "Dock 高度应该大于 0")
     }
+    
+    // MARK: - 测试: Dock 区域检测
     
     /// 测试: 检测点击是否在 Dock 区域
     func test_isPointInDock_whenInDock_shouldReturnTrue() {
@@ -78,12 +79,116 @@ final class DockClickMonitorTests: XCTestCase {
         XCTAssertFalse(result, "Dock 区域外的点应返回 false")
     }
     
-    // MARK: - 测试: 获取点击的应用
+    // MARK: - 测试: 权限检查
+    
+    /// 测试: 检查辅助功能权限
+    func test_hasAccessibilityPermission_shouldReturnBoolean() {
+        // When
+        let result = sut.hasAccessibilityPermission()
+        
+        // Then
+        print("📍 辅助功能权限状态: \(result)")
+        // 只验证返回值类型正确
+    }
+    
+    // MARK: - 测试: 监听器启动/停止
+    
+    /// 测试: 启动监听（需要辅助功能权限）
+    func test_startMonitoring_withPermission_shouldStart() {
+        guard sut.hasAccessibilityPermission() else {
+            print("⚠️ 跳过测试: 需要辅助功能权限")
+            return
+        }
+        
+        // Given
+        var receivedBundleId: String?
+        var receivedWasAlreadyFrontmost: Bool?
+        
+        // When
+        sut.startMonitoring { bundleId, wasAlreadyFrontmost in
+            receivedBundleId = bundleId
+            receivedWasAlreadyFrontmost = wasAlreadyFrontmost
+            print("📍 回调: bundleId=\(bundleId), wasAlreadyFrontmost=\(wasAlreadyFrontmost)")
+        }
+        
+        // Then
+        XCTAssertTrue(sut.isMonitoring, "监听应该已启动")
+        
+        // Cleanup
+        sut.stopMonitoring()
+        XCTAssertFalse(sut.isMonitoring, "监听应该已停止")
+    }
+    
+    /// 测试: 停止监听
+    func test_stopMonitoring_shouldStopSuccessfully() {
+        // Given - 即使没有启动，停止也不应崩溃
+        
+        // When
+        sut.stopMonitoring()
+        
+        // Then
+        XCTAssertFalse(sut.isMonitoring, "监听应该已停止")
+    }
+    
+    /// 测试: 重复启动不应崩溃
+    func test_startMonitoring_twice_shouldNotCrash() {
+        guard sut.hasAccessibilityPermission() else {
+            print("⚠️ 跳过测试: 需要辅助功能权限")
+            return
+        }
+        
+        // When
+        sut.startMonitoring { _, _ in }
+        sut.startMonitoring { _, _ in }
+        
+        // Then
+        XCTAssertTrue(sut.isMonitoring, "监听应该在运行")
+        
+        sut.stopMonitoring()
+    }
+    
+    /// 测试: 重复停止不应崩溃
+    func test_stopMonitoring_twice_shouldNotCrash() {
+        // When
+        sut.stopMonitoring()
+        sut.stopMonitoring()
+        
+        // Then
+        XCTAssertFalse(sut.isMonitoring, "监听应该已停止")
+    }
+    
+    // MARK: - 测试: 回调参数
+    
+    /// 测试: 回调应包含正确的参数类型
+    func test_clickHandler_shouldReceiveCorrectParameters() {
+        // 这个测试验证回调签名
+        // ClickHandler = (String, Bool) -> Void
+        // 第一个参数: bundleId
+        // 第二个参数: wasAlreadyFrontmost
+        
+        var callbackCalled = false
+        var receivedBundleId: String = ""
+        var receivedWasAlreadyFrontmost: Bool = false
+        
+        let handler: DockClickMonitor.ClickHandler = { bundleId, wasAlreadyFrontmost in
+            callbackCalled = true
+            receivedBundleId = bundleId
+            receivedWasAlreadyFrontmost = wasAlreadyFrontmost
+        }
+        
+        // 模拟调用
+        handler("com.test.app", true)
+        
+        // Then
+        XCTAssertTrue(callbackCalled, "回调应该被调用")
+        XCTAssertEqual(receivedBundleId, "com.test.app", "bundleId 应该正确传递")
+        XCTAssertTrue(receivedWasAlreadyFrontmost, "wasAlreadyFrontmost 应该正确传递")
+    }
+    
+    // MARK: - 测试: 应用检测（需要权限）
     
     /// 测试: 通过点击位置获取应用 (需要 Accessibility 权限)
     func test_getAppAtPoint_integration() {
-        // 这个测试需要辅助功能权限
-        // 在没有权限时跳过
         guard sut.hasAccessibilityPermission() else {
             print("⚠️ 跳过测试: 需要辅助功能权限")
             return
@@ -100,66 +205,7 @@ final class DockClickMonitorTests: XCTestCase {
         let bundleId = sut.getAppBundleIdAtPoint(pointInDock)
         
         // Then
-        // 可能获取到应用，也可能是空白区域
         print("📍 点击位置的应用: \(bundleId ?? "none")")
-    }
-    
-    // MARK: - 测试: 监听器启动/停止
-    
-    /// 测试: 启动监听
-    func test_startMonitoring_shouldNotCrash() {
-        // 这个测试主要验证启动不会崩溃
-        // 实际的事件监听在集成测试中验证
-        
-        // 检查权限
-        let hasPermission = sut.hasAccessibilityPermission()
-        print("📍 辅助功能权限: \(hasPermission)")
-        
-        if hasPermission {
-            // When
-            sut.startMonitoring { bundleId in
-                print("📍 检测到 Dock 点击: \(bundleId)")
-            }
-            
-            // Then - 应该成功启动
-            XCTAssertTrue(sut.isMonitoring, "监听应该已启动")
-            
-            // 停止监听
-            sut.stopMonitoring()
-            XCTAssertFalse(sut.isMonitoring, "监听应该已停止")
-        }
-    }
-    
-    /// 测试: 停止监听
-    func test_stopMonitoring_shouldStopSuccessfully() {
-        // Given
-        // 即使没有启动，停止也不应崩溃
-        
-        // When
-        sut.stopMonitoring()
-        
-        // Then
-        XCTAssertFalse(sut.isMonitoring, "监听应该已停止")
-    }
-    
-    // MARK: - 测试: 权限检查
-    
-    /// 测试: 检查辅助功能权限
-    func test_hasAccessibilityPermission_shouldReturnBoolean() {
-        // When
-        let result = sut.hasAccessibilityPermission()
-        
-        // Then
-        print("📍 辅助功能权限状态: \(result)")
-        // 只验证返回值类型正确，不验证具体值
-    }
-    
-    /// 测试: 请求辅助功能权限
-    func test_requestAccessibilityPermission_shouldNotCrash() {
-        // When / Then - 不应崩溃
-        // 注意：这会弹出系统权限对话框
-        // 在自动化测试中可能需要跳过
-        // sut.requestAccessibilityPermission()
+        // 可能获取到应用，也可能是空白区域
     }
 }
-
