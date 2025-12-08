@@ -25,6 +25,27 @@ TTDock 为 macOS Dock 上的**所有应用**提供 Windows 11 风格的点击切
 
 ---
 
+## ✨ 新功能：动效控制
+
+### 功能说明
+
+用户可以选择启用或禁用窗口切换的动效：
+- **启用动效**：使用系统默认的淡入淡出效果
+- **禁用动效**：直接隐藏/显示，无动画
+
+### 设置方式
+
+1. **状态栏菜单**：点击状态栏图标 → 勾选/取消「启用动效」
+2. **设置面板**：点击状态栏图标 → 设置... → 动效开关和速度调节
+
+### 设置持久化
+
+设置使用 `UserDefaults` 存储，重启后保留：
+- `TTDock.animationEnabled`: Bool - 是否启用动效
+- `TTDock.animationDuration`: Double - 动效时长（秒）
+
+---
+
 ## 🏗️ 架构设计
 
 ```
@@ -53,11 +74,19 @@ TTDock 为 macOS Dock 上的**所有应用**提供 Windows 11 风格的点击切
 │  ┌─────────────────────────────────────────────────────┐    │
 │  │              AppWindowController                     │    │
 │  │  - hideApp() / unhideApp() / activateApp()           │    │
+│  │  - 读取 SettingsManager.animationEnabled             │    │
 │  └─────────────────────────────────────────────────────┘    │
 │                                                              │
 │  ┌─────────────────────────────────────────────────────┐    │
-│  │              RunningAppsManager                      │    │
-│  │  - getDockApps() / findApp()                         │    │
+│  │              SettingsManager (NEW)                   │    │
+│  │  - animationEnabled / animationDuration              │    │
+│  │  - UserDefaults 持久化                                │    │
+│  └─────────────────────────────────────────────────────┘    │
+│                                                              │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │              PreferencesWindowController (NEW)       │    │
+│  │  - 设置界面                                           │    │
+│  │  - 动效开关 / 速度滑块                                 │    │
 │  └─────────────────────────────────────────────────────┘    │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -69,19 +98,22 @@ TTDock 为 macOS Dock 上的**所有应用**提供 Windows 11 风格的点击切
 ```
 TTDock/
 ├── TTDock/
-│   ├── AppDelegate.swift           # 应用入口
-│   ├── WindowStateManager.swift    # TTDock 自身窗口管理
-│   ├── RunningAppsManager.swift    # 运行应用管理
-│   ├── AppWindowController.swift   # 应用窗口控制
-│   ├── DockClickMonitor.swift      # Dock 点击监听
-│   ├── AppStateTracker.swift       # 应用状态追踪
-│   └── TTDockService.swift         # 主服务
+│   ├── AppDelegate.swift               # 应用入口 + 状态栏菜单
+│   ├── WindowStateManager.swift        # TTDock 自身窗口管理
+│   ├── RunningAppsManager.swift        # 运行应用管理
+│   ├── AppWindowController.swift       # 应用窗口控制 (支持动效)
+│   ├── DockClickMonitor.swift          # Dock 点击监听
+│   ├── AppStateTracker.swift           # 应用状态追踪
+│   ├── TTDockService.swift             # 主服务
+│   ├── SettingsManager.swift           # 设置管理 (NEW)
+│   └── PreferencesWindowController.swift # 设置界面 (NEW)
 ├── TTDockTests/
 │   ├── WindowStateManagerTests.swift
 │   ├── RunningAppsManagerTests.swift
-│   ├── AppWindowControllerTests.swift
+│   ├── AppWindowControllerTests.swift  # 包含动效测试
 │   ├── DockClickMonitorTests.swift
 │   ├── AppStateTrackerTests.swift
+│   ├── SettingsManagerTests.swift      # (NEW)
 │   └── IntegrationTests.swift
 └── DEVELOPMENT.md
 ```
@@ -90,69 +122,70 @@ TTDock/
 
 ## 🧪 TDD 测试用例
 
-### AppStateTracker 测试
+### SettingsManager 测试
 
 | 测试方法 | 描述 |
 |----------|------|
-| `test_wasHiddenByUser_initially_shouldBeFalse` | 初始状态应为未隐藏 |
-| `test_markAsHiddenByUser_shouldSetStateToTrue` | 标记隐藏后状态为 true |
-| `test_clearHiddenState_shouldSetStateToFalse` | 清除标记后状态为 false |
-| `test_stateTracking_shouldBeIndependentPerApp` | 不同应用状态独立 |
-| `test_determineAction_whenWasHiddenByUser_shouldShow` | 被隐藏的应用应显示 |
-| `test_determineAction_whenWasAlreadyFrontmost_shouldHide` | **前台应用应隐藏** |
-| `test_determineAction_whenNotAlreadyFrontmost_shouldDoNothing` | **非前台应用无操作** |
-| `test_performToggle_hideShowCycle` | 隐藏-显示循环 |
-| `test_performToggle_firstClickOnNonFrontApp_shouldNotHide` | 首次点击非前台应用不隐藏 |
+| `test_animationEnabled_default_shouldBeTrue` | 默认启用动效 |
+| `test_animationEnabled_setTrue_shouldPersist` | 启用设置持久化 |
+| `test_animationEnabled_setFalse_shouldPersist` | 禁用设置持久化 |
+| `test_animationEnabled_shouldPersistAcrossInstances` | 跨实例持久化 |
+| `test_animationDuration_default_shouldBeReasonable` | 默认时长合理 |
+| `test_animationDuration_set_shouldPersist` | 时长设置持久化 |
+| `test_resetToDefaults_shouldRestoreDefaultValues` | 重置功能 |
 
-### DockClickMonitor 测试
+### AppWindowController 动效测试
 
 | 测试方法 | 描述 |
 |----------|------|
-| `test_getDockProcess_shouldReturnDockApp` | 获取 Dock 进程 |
-| `test_getDockFrame_shouldReturnValidFrame` | 获取 Dock 区域 |
-| `test_isPointInDock_whenInDock_shouldReturnTrue` | 点击在 Dock 内 |
-| `test_isPointInDock_whenOutsideDock_shouldReturnFalse` | 点击在 Dock 外 |
-| `test_startMonitoring_withPermission_shouldStart` | 启动监听 |
-| `test_clickHandler_shouldReceiveCorrectParameters` | 回调参数正确 |
-
-### 集成测试
-
-| 测试方法 | 描述 |
-|----------|------|
-| `test_scenario_windows11StyleToggle` | Windows 11 风格完整流程 |
-| `test_scenario_firstClickOnBackgroundApp` | 首次点击后台应用场景 |
+| `test_hideApp_withAnimationEnabled_shouldUseAnimation` | 启用动效隐藏 |
+| `test_hideApp_withAnimationDisabled_shouldNotUseAnimation` | 禁用动效隐藏 |
+| `test_unhideApp_withAnimationEnabled_shouldUseAnimation` | 启用动效显示 |
+| `test_unhideApp_withAnimationDisabled_shouldNotUseAnimation` | 禁用动效显示 |
+| `test_integration_animationSettingToggle` | 动效设置切换 |
 
 ---
 
 ## 📝 核心代码说明
 
-### DockClickMonitor.ClickHandler
+### SettingsManager
 
 ```swift
-/// 点击回调类型
-/// - 参数1: bundleId - 被点击应用的 bundle identifier
-/// - 参数2: wasAlreadyFrontmost - 点击前应用是否已在最前端
-typealias ClickHandler = (String, Bool) -> Void
+final class SettingsManager {
+    static let shared = SettingsManager()
+    
+    /// 是否启用动效
+    var animationEnabled: Bool {
+        get { userDefaults.bool(forKey: Keys.animationEnabled) }
+        set { userDefaults.set(newValue, forKey: Keys.animationEnabled) }
+    }
+    
+    /// 动效时长（秒）
+    var animationDuration: TimeInterval { ... }
+}
 ```
 
-### AppStateTracker.determineAction
+### AppWindowController 动效支持
 
 ```swift
-func determineAction(for app: NSRunningApplication, 
-                     wasAlreadyFrontmost: Bool) -> AppToggleAction {
-    
-    // 1. 之前被用户隐藏 → 显示
-    if wasHiddenByUser { return .show }
-    
-    // 2. 当前隐藏状态 → 显示
-    if isHidden { return .show }
-    
-    // 3. 🔑 点击前就在前台 → 隐藏
-    if wasAlreadyFrontmost { return .hide }
-    
-    // 4. 点击前不在前台 → 无操作（让 macOS 处理）
-    return .none
+func hideApp(_ app: NSRunningApplication?) -> Bool {
+    if settings.animationEnabled {
+        return hideAppWithAnimation(app)
+    } else {
+        return hideAppWithoutAnimation(app)
+    }
 }
+```
+
+### 设置界面
+
+```swift
+// 状态栏菜单
+let animationItem = NSMenuItem(title: "启用动效", ...)
+animationItem.state = SettingsManager.shared.animationEnabled ? .on : .off
+
+// 设置窗口
+PreferencesWindowController.showPreferences()
 ```
 
 ---
@@ -161,29 +194,11 @@ func determineAction(for app: NSRunningApplication,
 
 ### 问题 1: 首次点击先显示后隐藏
 
-**症状**: 点击一个可见但不在前台的应用时，先显示然后立即隐藏
-
-**原因**: 
-- macOS 先激活应用（显示）
-- 我们的代码检测到应用现在是 frontmost
-- 错误地执行了隐藏操作
-
-**解决方案**:
-- 在点击前记录 `frontAppBeforeClick`
-- 传递 `wasAlreadyFrontmost` 参数
-- 只有当 `wasAlreadyFrontmost == true` 时才隐藏
+**解决方案**: 使用 `wasAlreadyFrontmost` 参数
 
 ### 问题 2: 隐藏后无法显示
 
-**症状**: 点击隐藏应用，再次点击无法显示
-
-**原因**: 
-- `NSApplication.hide()` 后 `isVisible` 仍为 true
-- 检测逻辑错误
-
-**解决方案**:
-- 使用 `wasHiddenByUser` 状态追踪
-- 优先检查我们自己的隐藏标记
+**解决方案**: 使用 `wasHiddenByUser` 状态追踪
 
 ---
 
@@ -192,13 +207,7 @@ func determineAction(for app: NSRunningApplication,
 ### 权限
 
 1. **辅助功能权限** (Accessibility)
-   - 监听全局鼠标事件
-   - 检测 Dock 区域
-   - 获取点击的应用
-
 2. **关闭 App Sandbox**
-   - 需要访问其他应用
-   - 需要使用全局事件监听
 
 ### 配置步骤
 
@@ -212,5 +221,4 @@ func determineAction(for app: NSRunningApplication,
 
 - [NSRunningApplication](https://developer.apple.com/documentation/appkit/nsrunningapplication)
 - [NSWorkspace](https://developer.apple.com/documentation/appkit/nsworkspace)
-- [AXUIElement](https://developer.apple.com/documentation/applicationservices/axuielement)
-- [NSEvent.addGlobalMonitorForEvents](https://developer.apple.com/documentation/appkit/nsevent/1535472-addglobalmonitorforevents)
+- [UserDefaults](https://developer.apple.com/documentation/foundation/userdefaults)
