@@ -5,8 +5,6 @@
 //  Created by TTDock on 2025/12/08.
 //  阶段 3: Dock 点击监听器
 //
-//  功能: 监听 Dock 上的应用图标点击事件
-//
 
 import Cocoa
 import ApplicationServices
@@ -18,7 +16,8 @@ final class DockClickMonitor {
     
     // MARK: - 类型定义
     
-    typealias ClickHandler = (String) -> Void
+    /// 点击回调：(bundleId, wasAlreadyFrontmost)
+    typealias ClickHandler = (String, Bool) -> Void
     
     // MARK: - 属性
     
@@ -70,7 +69,6 @@ final class DockClickMonitor {
         
         self.clickHandler = handler
         
-        // 监听鼠标按下事件
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
             self?.handleMouseDown(event)
         }
@@ -93,13 +91,12 @@ final class DockClickMonitor {
     // MARK: - 事件处理
     
     private func handleMouseDown(_ event: NSEvent) {
-        // 记录点击前的最前端应用
+        // 🔑 关键：在 macOS 处理点击之前，记录当前最前端应用
         frontAppBeforeClick = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         
         let clickLocation = event.locationInWindow
         let screenLocation = convertToScreenCoordinates(clickLocation)
         
-        // 检查是否点击在 Dock 区域
         guard isPointInDock(screenLocation) else {
             return
         }
@@ -109,34 +106,25 @@ final class DockClickMonitor {
         
         // 尝试获取点击的应用
         if let bundleId = getAppBundleIdAtPoint(screenLocation) {
-            print("   点击的应用 (坐标检测): \(bundleId)")
+            print("   点击的应用: \(bundleId)")
             
-            // 关键：延迟执行，让 macOS 先处理点击
+            // 延迟执行，让 macOS 先处理点击
+            let wasAlreadyFront = (bundleId == frontAppBeforeClick)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
-                self?.processClick(bundleId: bundleId)
+                self?.clickHandler?(bundleId, wasAlreadyFront)
             }
         } else {
-            // 通过延迟检测获取被激活的应用
+            // 延迟检测
+            let savedFrontApp = frontAppBeforeClick
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                 if let activeApp = NSWorkspace.shared.frontmostApplication,
                    let bundleId = activeApp.bundleIdentifier {
                     print("   点击的应用 (延迟检测): \(bundleId)")
-                    self?.processClick(bundleId: bundleId)
+                    let wasAlreadyFront = (bundleId == savedFrontApp)
+                    self?.clickHandler?(bundleId, wasAlreadyFront)
                 }
             }
         }
-    }
-    
-    /// 处理点击
-    private func processClick(bundleId: String) {
-        // 检查是否是点击了之前已经在前台的应用
-        // 如果是，说明用户想要隐藏它
-        let wasAlreadyFront = (bundleId == frontAppBeforeClick)
-        
-        print("   处理点击: \(bundleId)")
-        print("   之前就在前台: \(wasAlreadyFront)")
-        
-        clickHandler?(bundleId)
     }
     
     private func convertToScreenCoordinates(_ point: NSPoint) -> CGPoint {

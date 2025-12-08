@@ -5,39 +5,27 @@
 //  Created by TTDock on 2025/12/08.
 //  阶段 4: 应用状态追踪器
 //
-//  功能: 为每个应用追踪状态，实现 Windows 11 风格的切换逻辑
-//
 
 import Cocoa
 
 // MARK: - 切换操作类型
 
-/// 应用切换时应执行的操作
 enum AppToggleAction: Equatable {
-    case show       // 显示应用
-    case hide       // 隐藏应用
-    case activate   // 激活应用（带到前台）
-    case none       // 无操作
+    case show
+    case hide
+    case activate
+    case none
 }
 
 // MARK: - 应用状态追踪器
 
-/// 追踪每个应用的状态，实现智能切换逻辑
 final class AppStateTracker {
     
     // MARK: - 属性
     
-    /// 存储每个应用是否被用户隐藏的状态
-    /// Key: bundle identifier, Value: 是否被用户隐藏
     private var hiddenByUserStates: [String: Bool] = [:]
-    
-    /// 应用窗口控制器
     private let windowController: AppWindowController
-    
-    /// 上次点击时间（用于防抖）
     private var lastClickTime: [String: Date] = [:]
-    
-    /// 防抖间隔（秒）
     private let debounceInterval: TimeInterval = 0.3
     
     // MARK: - 初始化
@@ -48,18 +36,15 @@ final class AppStateTracker {
     
     // MARK: - 状态追踪
     
-    /// 检查应用是否被用户隐藏
     func wasHiddenByUser(bundleId: String) -> Bool {
         return hiddenByUserStates[bundleId] ?? false
     }
     
-    /// 标记应用为用户隐藏
     func markAsHiddenByUser(bundleId: String) {
         hiddenByUserStates[bundleId] = true
         print("📍 标记为已隐藏: \(bundleId)")
     }
     
-    /// 清除应用的隐藏标记
     func clearHiddenState(bundleId: String) {
         hiddenByUserStates[bundleId] = false
         print("📍 清除隐藏标记: \(bundleId)")
@@ -67,12 +52,11 @@ final class AppStateTracker {
     
     // MARK: - 防抖检查
     
-    /// 检查是否应该处理这次点击（防抖）
     private func shouldProcessClick(bundleId: String) -> Bool {
         let now = Date()
         if let lastClick = lastClickTime[bundleId] {
             if now.timeIntervalSince(lastClick) < debounceInterval {
-                print("⚠️ 防抖: 忽略过快的点击 \(bundleId)")
+                print("⚠️ 防抖: 忽略过快的点击")
                 return false
             }
         }
@@ -82,18 +66,20 @@ final class AppStateTracker {
     
     // MARK: - 切换逻辑
     
-    /// 确定应该对应用执行什么操作
-    func determineAction(for app: NSRunningApplication) -> AppToggleAction {
+    /// 确定应该执行什么操作
+    /// - Parameters:
+    ///   - app: 目标应用
+    ///   - wasAlreadyFrontmost: 点击前应用是否已经在最前端（关键参数！）
+    func determineAction(for app: NSRunningApplication, wasAlreadyFrontmost: Bool) -> AppToggleAction {
         guard let bundleId = app.bundleIdentifier else {
             return .none
         }
         
         let isHidden = app.isHidden
-        let isActive = app.isActive
         let wasHidden = wasHiddenByUser(bundleId: bundleId)
         
         print("📍 determineAction: \(app.localizedName ?? bundleId)")
-        print("   isHidden=\(isHidden), isActive=\(isActive), wasHiddenByUser=\(wasHidden)")
+        print("   isHidden=\(isHidden), wasHiddenByUser=\(wasHidden), wasAlreadyFrontmost=\(wasAlreadyFrontmost)")
         
         // 情况 1: 我们之前隐藏了这个应用 → 显示
         if wasHidden {
@@ -107,37 +93,37 @@ final class AppStateTracker {
             return .show
         }
         
-        // 情况 3: 应用可见
-        // 关键改进：检查应用是否是当前最前端的应用
-        if let frontApp = NSWorkspace.shared.frontmostApplication,
-           frontApp.bundleIdentifier == bundleId {
-            // 应用是最前端的 → 隐藏
-            print("   → 操作: hide (是最前端应用)")
+        // 🔑 关键逻辑：只有当点击前应用就已经在最前端时，才隐藏
+        // 如果点击前不在最前端，说明用户是想激活它，macOS 已经处理了
+        if wasAlreadyFrontmost {
+            print("   → 操作: hide (点击前就在前台)")
             return .hide
         }
         
-        // 情况 4: 应用可见但不是最前端 → 激活
-        print("   → 操作: activate (不是最前端)")
-        return .activate
+        // 情况 4: 点击前不在最前端 → macOS 已经激活了，我们不需要做任何事
+        print("   → 操作: none (点击前不在前台，macOS 已处理)")
+        return .none
     }
     
     // MARK: - 执行操作
     
     /// 执行应用切换
-    func performToggle(for app: NSRunningApplication) {
+    /// - Parameters:
+    ///   - app: 目标应用
+    ///   - wasAlreadyFrontmost: 点击前应用是否已经在最前端
+    func performToggle(for app: NSRunningApplication, wasAlreadyFrontmost: Bool) {
         guard let bundleId = app.bundleIdentifier else {
             print("⚠️ 应用没有 bundle identifier")
             return
         }
         
-        // 防抖检查
         guard shouldProcessClick(bundleId: bundleId) else {
             return
         }
         
         print("\n🔄 执行切换: \(app.localizedName ?? bundleId)")
         
-        let action = determineAction(for: app)
+        let action = determineAction(for: app, wasAlreadyFrontmost: wasAlreadyFrontmost)
         
         switch action {
         case .show:
@@ -155,20 +141,20 @@ final class AppStateTracker {
             windowController.activateApp(app)
             
         case .none:
-            print("   ▶️ 无操作")
+            print("   ▶️ 无操作 (macOS 已处理)")
         }
         
         print("")
     }
     
     /// 通过 bundle ID 执行应用切换
-    func performToggle(bundleId: String) {
+    func performToggle(bundleId: String, wasAlreadyFrontmost: Bool) {
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first else {
             print("⚠️ 找不到应用: \(bundleId)")
             return
         }
         
-        performToggle(for: app)
+        performToggle(for: app, wasAlreadyFrontmost: wasAlreadyFrontmost)
     }
     
     // MARK: - 状态查询
