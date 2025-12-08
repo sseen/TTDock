@@ -3,9 +3,7 @@
 //  TTDock
 //
 //  Created by TTDock on 2025/12/08.
-//  TDD 阶段 2: 窗口状态管理器实现
 //
-//  功能说明:
 //  实现类似 Windows 11 的 Dock 切换行为:
 //  - 点击 Dock 图标时，如果窗口隐藏 → 显示窗口
 //  - 点击 Dock 图标时，如果窗口可见且在前台 → 隐藏窗口
@@ -16,111 +14,136 @@ import Cocoa
 
 // MARK: - 协议定义
 
-/// 窗口提供者协议，用于依赖注入和测试
-protocol WindowProviding {
+protocol WindowProviding: AnyObject {
     var windows: [NSWindow] { get }
     var mainWindow: NSWindow? { get }
     var keyWindow: NSWindow? { get }
     var isActive: Bool { get }
+    var isHidden: Bool { get }
     
     func activate(ignoringOtherApps flag: Bool)
     func hide(_ sender: Any?)
+    func unhide(_ sender: Any?)
 }
 
-// MARK: - NSApplication 扩展
-
-/// 让 NSApplication 遵循 WindowProviding 协议
 extension NSApplication: WindowProviding {}
 
 // MARK: - 窗口状态管理器
 
-/// 管理窗口显示/隐藏状态的核心类
 final class WindowStateManager {
-    
-    // MARK: - 属性
     
     private let windowProvider: WindowProviding
     
-    // MARK: - 初始化
+    /// 追踪上一次操作是否是隐藏
+    /// 这是关键：因为 macOS 在调用 applicationShouldHandleReopen 之前
+    /// 会自动 unhide 应用，所以我们需要自己追踪状态
+    private var wasHiddenByUser: Bool = false
     
-    /// 初始化窗口状态管理器
-    /// - Parameter windowProvider: 窗口提供者，默认为 NSApplication.shared
     init(windowProvider: WindowProviding? = nil) {
         self.windowProvider = windowProvider ?? NSApplication.shared
     }
     
-    // MARK: - 公共方法
+    // MARK: - 核心切换逻辑
     
-    /// 检查是否有任何可见窗口
-    /// - Returns: 如果有可见窗口返回 true
-    func isAnyWindowVisible() -> Bool {
-        return windowProvider.windows.contains { window in
-            return window.isVisible && !window.isMiniaturized
-        }
-    }
-    
-    /// 检查应用是否在前台
-    /// - Returns: 如果应用在前台返回 true
-    func isAppInForeground() -> Bool {
-        return windowProvider.isActive && windowProvider.keyWindow != nil
-    }
-    
-    /// 切换主窗口的显示状态 (核心功能)
-    ///
-    /// 行为逻辑:
-    /// 1. 如果没有可见窗口 → 显示所有窗口
-    /// 2. 如果有可见窗口且应用在前台 → 隐藏应用
-    /// 3. 如果有可见窗口但应用在后台 → 激活应用到前台
     func toggleMainWindow() {
-        let hasVisibleWindows = isAnyWindowVisible()
-        let isInForeground = isAppInForeground()
+        print("📍 toggleMainWindow")
+        print("   wasHiddenByUser: \(wasHiddenByUser)")
+        print("   isHidden: \(windowProvider.isHidden)")
+        print("   isActive: \(windowProvider.isActive)")
+        
+        // 情况 1: 上一次是用户隐藏的，现在需要显示
+        if wasHiddenByUser {
+            print("   → 分支: wasHiddenByUser = true, 显示窗口")
+            wasHiddenByUser = false
+            showAllWindows()
+            return
+        }
+        
+        // 情况 2: 应用当前被隐藏（可能是系统隐藏的）
+        if windowProvider.isHidden {
+            print("   → 分支: isHidden = true, 显示窗口")
+            showAllWindows()
+            return
+        }
+        
+        // 情况 3: 检查是否有可见窗口
+        let hasVisibleWindows = windowProvider.windows.contains { window in
+            window.isVisible && !window.isMiniaturized
+        }
+        
+        print("   hasVisibleWindows: \(hasVisibleWindows)")
         
         if !hasVisibleWindows {
-            // 情况 1: 没有可见窗口，显示窗口
+            // 情况 3a: 没有可见窗口，显示
+            print("   → 分支: 没有可见窗口, 显示")
             showAllWindows()
-        } else if isInForeground {
-            // 情况 2: 窗口可见且在前台，隐藏应用
+            return
+        }
+        
+        // 情况 4: 有可见窗口，检查是否在前台
+        let isInForeground = windowProvider.isActive
+        print("   isInForeground: \(isInForeground)")
+        
+        if isInForeground {
+            // 情况 4a: 在前台，隐藏
+            print("   → 分支: 在前台, 隐藏")
+            wasHiddenByUser = true  // 标记：用户主动隐藏
             hideAllWindows()
         } else {
-            // 情况 3: 窗口可见但在后台，激活到前台
+            // 情况 4b: 在后台，激活
+            print("   → 分支: 在后台, 激活")
             bringToFront()
         }
     }
     
-    /// 显示所有窗口
     func showAllWindows() {
+        print("   执行: showAllWindows")
+        
+        // 取消隐藏状态
+        windowProvider.unhide(nil)
+        
+        // 激活应用
         windowProvider.activate(ignoringOtherApps: true)
         
-        // 如果有主窗口，使其成为 key window
+        // 显示主窗口
         if let mainWindow = windowProvider.mainWindow {
             mainWindow.makeKeyAndOrderFront(nil)
-        } else if let firstWindow = windowProvider.windows.first {
-            // 如果没有主窗口，使用第一个窗口
+        } else if let firstWindow = windowProvider.windows.first(where: { !($0 is NSPanel) }) {
             firstWindow.makeKeyAndOrderFront(nil)
-        }
-        
-        // 显示其他窗口
-        for window in windowProvider.windows where window != windowProvider.mainWindow {
-            if !window.isVisible {
-                window.orderFront(nil)
-            }
         }
     }
     
-    /// 隐藏所有窗口
     func hideAllWindows() {
+        print("   执行: hideAllWindows")
         windowProvider.hide(nil)
     }
     
-    /// 将应用带到前台
     func bringToFront() {
+        print("   执行: bringToFront")
+        
+        windowProvider.unhide(nil)
         windowProvider.activate(ignoringOtherApps: true)
         
         if let mainWindow = windowProvider.mainWindow {
             mainWindow.makeKeyAndOrderFront(nil)
         } else if let keyWindow = windowProvider.keyWindow {
             keyWindow.makeKeyAndOrderFront(nil)
+        } else if let firstWindow = windowProvider.windows.first(where: { !($0 is NSPanel) }) {
+            firstWindow.makeKeyAndOrderFront(nil)
         }
     }
+    
+    // MARK: - 状态查询（用于测试）
+    
+    func isAnyWindowVisible() -> Bool {
+        if windowProvider.isHidden { return false }
+        return windowProvider.windows.contains { window in
+            window.isVisible && !window.isMiniaturized
+        }
+    }
+    
+    func isAppInForeground() -> Bool {
+        if windowProvider.isHidden { return false }
+        return windowProvider.isActive && windowProvider.keyWindow != nil
+    }
 }
-

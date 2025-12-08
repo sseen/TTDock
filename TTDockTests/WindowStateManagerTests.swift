@@ -3,7 +3,6 @@
 //  TTDockTests
 //
 //  Created by TTDock on 2025/12/08.
-//  TDD 阶段 2: 窗口状态管理器测试
 //
 
 import XCTest
@@ -11,7 +10,6 @@ import XCTest
 
 // MARK: - Mock 对象
 
-/// Mock NSWindow 用于测试
 class MockWindow: NSWindow {
     var mockIsVisible: Bool = false
     var mockIsKeyWindow: Bool = false
@@ -21,17 +19,9 @@ class MockWindow: NSWindow {
     var orderOutCalled = false
     var makeKeyAndOrderFrontCalled = false
     
-    override var isVisible: Bool {
-        return mockIsVisible
-    }
-    
-    override var isKeyWindow: Bool {
-        return mockIsKeyWindow
-    }
-    
-    override var isMainWindow: Bool {
-        return mockIsMainWindow
-    }
+    override var isVisible: Bool { mockIsVisible }
+    override var isKeyWindow: Bool { mockIsKeyWindow }
+    override var isMainWindow: Bool { mockIsMainWindow }
     
     override func orderFront(_ sender: Any?) {
         orderFrontCalled = true
@@ -50,35 +40,38 @@ class MockWindow: NSWindow {
     }
 }
 
-/// Mock WindowProvider 协议实现
 class MockWindowProvider: WindowProviding {
     var mockWindows: [NSWindow] = []
     var mockMainWindow: NSWindow?
     var mockKeyWindow: NSWindow?
     var mockIsActive: Bool = true
+    var mockIsHidden: Bool = false
     
-    var windows: [NSWindow] {
-        return mockWindows
-    }
+    var hideCalled = false
+    var unhideCalled = false
+    var activateCalled = false
     
-    var mainWindow: NSWindow? {
-        return mockMainWindow
-    }
-    
-    var keyWindow: NSWindow? {
-        return mockKeyWindow
-    }
-    
-    var isActive: Bool {
-        return mockIsActive
-    }
+    var windows: [NSWindow] { mockWindows }
+    var mainWindow: NSWindow? { mockMainWindow }
+    var keyWindow: NSWindow? { mockKeyWindow }
+    var isActive: Bool { mockIsActive }
+    var isHidden: Bool { mockIsHidden }
     
     func activate(ignoringOtherApps flag: Bool) {
+        activateCalled = true
         mockIsActive = true
+        mockIsHidden = false
     }
     
     func hide(_ sender: Any?) {
+        hideCalled = true
         mockIsActive = false
+        mockIsHidden = true
+    }
+    
+    func unhide(_ sender: Any?) {
+        unhideCalled = true
+        mockIsHidden = false
     }
 }
 
@@ -109,93 +102,32 @@ final class WindowStateManagerTests: XCTestCase {
         super.tearDown()
     }
     
-    // MARK: - 测试用例: isAnyWindowVisible
+    // MARK: - 基础测试
     
-    /// 测试: 当没有窗口时，isAnyWindowVisible 应返回 false
-    func test_isAnyWindowVisible_whenNoWindows_shouldReturnFalse() {
+    func test_toggleMainWindow_whenNoWindows_shouldNotCrash() {
         // Given
         mockWindowProvider.mockWindows = []
         
-        // When
-        let result = sut.isAnyWindowVisible()
-        
-        // Then
-        XCTAssertFalse(result, "当没有窗口时应返回 false")
+        // When / Then - 不应崩溃
+        sut.toggleMainWindow()
     }
     
-    /// 测试: 当有可见窗口时，isAnyWindowVisible 应返回 true
-    func test_isAnyWindowVisible_whenHasVisibleWindow_shouldReturnTrue() {
-        // Given
-        mockWindow.mockIsVisible = true
-        mockWindowProvider.mockWindows = [mockWindow]
-        
-        // When
-        let result = sut.isAnyWindowVisible()
-        
-        // Then
-        XCTAssertTrue(result, "当有可见窗口时应返回 true")
-    }
-    
-    /// 测试: 当窗口隐藏时，isAnyWindowVisible 应返回 false
-    func test_isAnyWindowVisible_whenWindowHidden_shouldReturnFalse() {
-        // Given
-        mockWindow.mockIsVisible = false
-        mockWindowProvider.mockWindows = [mockWindow]
-        
-        // When
-        let result = sut.isAnyWindowVisible()
-        
-        // Then
-        XCTAssertFalse(result, "当窗口隐藏时应返回 false")
-    }
-    
-    // MARK: - 测试用例: isAppInForeground
-    
-    /// 测试: 当应用是 key window 时，isAppInForeground 应返回 true
-    func test_isAppInForeground_whenHasKeyWindow_shouldReturnTrue() {
-        // Given
-        mockWindow.mockIsKeyWindow = true
-        mockWindowProvider.mockKeyWindow = mockWindow
-        mockWindowProvider.mockIsActive = true
-        
-        // When
-        let result = sut.isAppInForeground()
-        
-        // Then
-        XCTAssertTrue(result, "当应用有 key window 时应返回 true")
-    }
-    
-    /// 测试: 当应用不活跃时，isAppInForeground 应返回 false
-    func test_isAppInForeground_whenNotActive_shouldReturnFalse() {
-        // Given
-        mockWindowProvider.mockIsActive = false
-        mockWindowProvider.mockKeyWindow = nil
-        
-        // When
-        let result = sut.isAppInForeground()
-        
-        // Then
-        XCTAssertFalse(result, "当应用不活跃时应返回 false")
-    }
-    
-    // MARK: - 测试用例: toggleMainWindow (核心功能)
-    
-    /// 测试: 当窗口隐藏时，toggle 应显示窗口
-    func test_toggleMainWindow_whenHidden_shouldShowWindow() {
+    func test_toggleMainWindow_whenWindowHidden_shouldShow() {
         // Given
         mockWindow.mockIsVisible = false
         mockWindowProvider.mockWindows = [mockWindow]
         mockWindowProvider.mockMainWindow = mockWindow
+        mockWindowProvider.mockIsHidden = false
+        mockWindowProvider.mockIsActive = true
         
         // When
         sut.toggleMainWindow()
         
         // Then
-        XCTAssertTrue(mockWindow.makeKeyAndOrderFrontCalled, "应调用 makeKeyAndOrderFront 显示窗口")
+        XCTAssertTrue(mockWindow.makeKeyAndOrderFrontCalled, "应显示窗口")
     }
     
-    /// 测试: 当窗口可见且在前台时，toggle 应隐藏窗口
-    func test_toggleMainWindow_whenVisibleAndFront_shouldHideWindow() {
+    func test_toggleMainWindow_whenVisibleAndFront_shouldHide() {
         // Given
         mockWindow.mockIsVisible = true
         mockWindow.mockIsKeyWindow = true
@@ -203,15 +135,15 @@ final class WindowStateManagerTests: XCTestCase {
         mockWindowProvider.mockMainWindow = mockWindow
         mockWindowProvider.mockKeyWindow = mockWindow
         mockWindowProvider.mockIsActive = true
+        mockWindowProvider.mockIsHidden = false
         
         // When
         sut.toggleMainWindow()
         
         // Then
-        XCTAssertFalse(mockWindowProvider.mockIsActive, "应隐藏应用")
+        XCTAssertTrue(mockWindowProvider.hideCalled, "应隐藏应用")
     }
     
-    /// 测试: 当窗口可见但不在前台时，toggle 应将窗口带到前台
     func test_toggleMainWindow_whenVisibleButNotFront_shouldBringToFront() {
         // Given
         mockWindow.mockIsVisible = true
@@ -220,61 +152,90 @@ final class WindowStateManagerTests: XCTestCase {
         mockWindowProvider.mockMainWindow = mockWindow
         mockWindowProvider.mockKeyWindow = nil
         mockWindowProvider.mockIsActive = false
+        mockWindowProvider.mockIsHidden = false
         
         // When
         sut.toggleMainWindow()
         
         // Then
-        XCTAssertTrue(mockWindow.makeKeyAndOrderFrontCalled, "应调用 makeKeyAndOrderFront 将窗口带到前台")
+        XCTAssertTrue(mockWindow.makeKeyAndOrderFrontCalled, "应将窗口带到前台")
     }
     
-    /// 测试: 当没有主窗口时，toggle 不应崩溃
-    func test_toggleMainWindow_whenNoMainWindow_shouldNotCrash() {
-        // Given
-        mockWindowProvider.mockWindows = []
-        mockWindowProvider.mockMainWindow = nil
-        
-        // When / Then - 不应崩溃
-        sut.toggleMainWindow()
-    }
+    // MARK: - 核心场景：隐藏后再显示
     
-    // MARK: - 测试用例: showAllWindows
-    
-    /// 测试: showAllWindows 应显示所有窗口
-    func test_showAllWindows_shouldMakeAllWindowsVisible() {
-        // Given
-        let mockWindow2 = MockWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
-        )
-        mockWindow.mockIsVisible = false
-        mockWindow2.mockIsVisible = false
-        mockWindowProvider.mockWindows = [mockWindow, mockWindow2]
-        
-        // When
-        sut.showAllWindows()
-        
-        // Then
-        XCTAssertTrue(mockWindow.makeKeyAndOrderFrontCalled || mockWindow.orderFrontCalled, 
-                      "应显示第一个窗口")
-    }
-    
-    // MARK: - 测试用例: hideAllWindows
-    
-    /// 测试: hideAllWindows 应隐藏应用
-    func test_hideAllWindows_shouldHideApp() {
-        // Given
+    func test_toggleMainWindow_hideShowCycle() {
+        // Given: 初始状态 - 窗口可见且在前台
         mockWindow.mockIsVisible = true
+        mockWindow.mockIsKeyWindow = true
         mockWindowProvider.mockWindows = [mockWindow]
+        mockWindowProvider.mockMainWindow = mockWindow
+        mockWindowProvider.mockKeyWindow = mockWindow
         mockWindowProvider.mockIsActive = true
+        mockWindowProvider.mockIsHidden = false
         
-        // When
-        sut.hideAllWindows()
+        // When: 第一次点击 - 隐藏
+        sut.toggleMainWindow()
         
-        // Then
-        XCTAssertFalse(mockWindowProvider.mockIsActive, "应隐藏应用")
+        // Then: 应该调用 hide
+        XCTAssertTrue(mockWindowProvider.hideCalled, "第一次点击应隐藏")
+        
+        // 重置调用记录，模拟隐藏后的状态
+        // 注意：macOS 在调用 applicationShouldHandleReopen 之前会自动 unhide
+        // 所以 isHidden 会变成 false
+        mockWindowProvider.hideCalled = false
+        mockWindowProvider.unhideCalled = false
+        mockWindow.makeKeyAndOrderFrontCalled = false
+        mockWindowProvider.mockIsHidden = false  // macOS 自动 unhide 了
+        mockWindowProvider.mockIsActive = false  // 但应用不在前台
+        mockWindowProvider.mockKeyWindow = nil
+        
+        // When: 第二次点击 - 应该显示
+        // 由于 wasHiddenByUser 标志，应该进入显示分支
+        sut.toggleMainWindow()
+        
+        // Then: 应该显示窗口
+        XCTAssertTrue(mockWindow.makeKeyAndOrderFrontCalled, "第二次点击应显示窗口")
+        XCTAssertTrue(mockWindowProvider.activateCalled, "应激活应用")
+    }
+    
+    func test_toggleMainWindow_multipleHideShowCycles() {
+        // 测试多次隐藏/显示循环
+        mockWindow.mockIsVisible = true
+        mockWindow.mockIsKeyWindow = true
+        mockWindowProvider.mockWindows = [mockWindow]
+        mockWindowProvider.mockMainWindow = mockWindow
+        mockWindowProvider.mockKeyWindow = mockWindow
+        mockWindowProvider.mockIsActive = true
+        mockWindowProvider.mockIsHidden = false
+        
+        // 第一次循环
+        sut.toggleMainWindow() // 隐藏
+        XCTAssertTrue(mockWindowProvider.hideCalled)
+        
+        // 模拟 macOS 自动 unhide
+        mockWindowProvider.hideCalled = false
+        mockWindowProvider.mockIsHidden = false
+        mockWindowProvider.mockIsActive = false
+        mockWindow.makeKeyAndOrderFrontCalled = false
+        
+        sut.toggleMainWindow() // 显示
+        XCTAssertTrue(mockWindow.makeKeyAndOrderFrontCalled)
+        
+        // 重置为前台状态
+        mockWindow.makeKeyAndOrderFrontCalled = false
+        mockWindowProvider.mockIsActive = true
+        mockWindowProvider.mockKeyWindow = mockWindow
+        
+        // 第二次循环
+        sut.toggleMainWindow() // 隐藏
+        XCTAssertTrue(mockWindowProvider.hideCalled)
+        
+        mockWindowProvider.hideCalled = false
+        mockWindowProvider.mockIsHidden = false
+        mockWindowProvider.mockIsActive = false
+        mockWindow.makeKeyAndOrderFrontCalled = false
+        
+        sut.toggleMainWindow() // 显示
+        XCTAssertTrue(mockWindow.makeKeyAndOrderFrontCalled)
     }
 }
-
