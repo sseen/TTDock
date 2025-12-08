@@ -34,6 +34,12 @@ final class AppStateTracker {
     /// 应用窗口控制器
     private let windowController: AppWindowController
     
+    /// 上次点击时间（用于防抖）
+    private var lastClickTime: [String: Date] = [:]
+    
+    /// 防抖间隔（秒）
+    private let debounceInterval: TimeInterval = 0.3
+    
     // MARK: - 初始化
     
     init(windowController: AppWindowController = AppWindowController()) {
@@ -43,118 +49,119 @@ final class AppStateTracker {
     // MARK: - 状态追踪
     
     /// 检查应用是否被用户隐藏
-    /// - Parameter bundleId: 应用的 bundle identifier
-    /// - Returns: 是否被用户隐藏
     func wasHiddenByUser(bundleId: String) -> Bool {
         return hiddenByUserStates[bundleId] ?? false
     }
     
     /// 标记应用为用户隐藏
-    /// - Parameter bundleId: 应用的 bundle identifier
     func markAsHiddenByUser(bundleId: String) {
         hiddenByUserStates[bundleId] = true
         print("📍 标记为已隐藏: \(bundleId)")
     }
     
     /// 清除应用的隐藏标记
-    /// - Parameter bundleId: 应用的 bundle identifier
     func clearHiddenState(bundleId: String) {
         hiddenByUserStates[bundleId] = false
         print("📍 清除隐藏标记: \(bundleId)")
     }
     
+    // MARK: - 防抖检查
+    
+    /// 检查是否应该处理这次点击（防抖）
+    private func shouldProcessClick(bundleId: String) -> Bool {
+        let now = Date()
+        if let lastClick = lastClickTime[bundleId] {
+            if now.timeIntervalSince(lastClick) < debounceInterval {
+                print("⚠️ 防抖: 忽略过快的点击 \(bundleId)")
+                return false
+            }
+        }
+        lastClickTime[bundleId] = now
+        return true
+    }
+    
     // MARK: - 切换逻辑
     
     /// 确定应该对应用执行什么操作
-    /// - Parameter app: 目标应用
-    /// - Returns: 应执行的操作
     func determineAction(for app: NSRunningApplication) -> AppToggleAction {
         guard let bundleId = app.bundleIdentifier else {
             return .none
         }
         
-        return determineAction(
-            bundleId: bundleId,
-            isHidden: app.isHidden,
-            isActive: app.isActive,
-            wasHiddenByUser: wasHiddenByUser(bundleId: bundleId)
-        )
-    }
-    
-    /// 确定应该对应用执行什么操作（纯逻辑版本，便于测试）
-    /// - Parameters:
-    ///   - bundleId: 应用的 bundle identifier
-    ///   - isHidden: 应用是否隐藏
-    ///   - isActive: 应用是否活跃
-    ///   - wasHiddenByUser: 是否被用户隐藏
-    /// - Returns: 应执行的操作
-    func determineAction(
-        bundleId: String,
-        isHidden: Bool,
-        isActive: Bool,
-        wasHiddenByUser: Bool
-    ) -> AppToggleAction {
+        let isHidden = app.isHidden
+        let isActive = app.isActive
+        let wasHidden = wasHiddenByUser(bundleId: bundleId)
         
-        print("📍 determineAction: bundleId=\(bundleId)")
-        print("   isHidden=\(isHidden), isActive=\(isActive), wasHiddenByUser=\(wasHiddenByUser)")
+        print("📍 determineAction: \(app.localizedName ?? bundleId)")
+        print("   isHidden=\(isHidden), isActive=\(isActive), wasHiddenByUser=\(wasHidden)")
         
-        // 情况 1: 之前被用户隐藏 → 显示
-        if wasHiddenByUser {
-            print("   → 操作: show (因为 wasHiddenByUser)")
+        // 情况 1: 我们之前隐藏了这个应用 → 显示
+        if wasHidden {
+            print("   → 操作: show (wasHiddenByUser=true)")
             return .show
         }
         
-        // 情况 2: 当前被隐藏 → 显示
+        // 情况 2: 应用当前是隐藏状态 → 显示
         if isHidden {
-            print("   → 操作: show (因为 isHidden)")
+            print("   → 操作: show (isHidden=true)")
             return .show
         }
         
-        // 情况 3: 可见且活跃 → 隐藏
-        if isActive {
-            print("   → 操作: hide (因为 isActive)")
+        // 情况 3: 应用可见
+        // 关键改进：检查应用是否是当前最前端的应用
+        if let frontApp = NSWorkspace.shared.frontmostApplication,
+           frontApp.bundleIdentifier == bundleId {
+            // 应用是最前端的 → 隐藏
+            print("   → 操作: hide (是最前端应用)")
             return .hide
         }
         
-        // 情况 4: 可见但不活跃 → 激活
-        print("   → 操作: activate (默认)")
+        // 情况 4: 应用可见但不是最前端 → 激活
+        print("   → 操作: activate (不是最前端)")
         return .activate
     }
     
     // MARK: - 执行操作
     
     /// 执行应用切换
-    /// - Parameter app: 目标应用
     func performToggle(for app: NSRunningApplication) {
         guard let bundleId = app.bundleIdentifier else {
             print("⚠️ 应用没有 bundle identifier")
             return
         }
         
+        // 防抖检查
+        guard shouldProcessClick(bundleId: bundleId) else {
+            return
+        }
+        
+        print("\n🔄 执行切换: \(app.localizedName ?? bundleId)")
+        
         let action = determineAction(for: app)
         
         switch action {
         case .show:
-            // 显示应用
+            print("   ▶️ 执行: 显示应用")
             clearHiddenState(bundleId: bundleId)
             windowController.showAndActivateApp(app)
             
         case .hide:
-            // 隐藏应用
+            print("   ▶️ 执行: 隐藏应用")
             markAsHiddenByUser(bundleId: bundleId)
             windowController.hideApp(app)
             
         case .activate:
-            // 激活应用
+            print("   ▶️ 执行: 激活应用")
             windowController.activateApp(app)
             
         case .none:
-            print("📍 无操作")
+            print("   ▶️ 无操作")
         }
+        
+        print("")
     }
     
     /// 通过 bundle ID 执行应用切换
-    /// - Parameter bundleId: 应用的 bundle identifier
     func performToggle(bundleId: String) {
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first else {
             print("⚠️ 找不到应用: \(bundleId)")
@@ -166,21 +173,18 @@ final class AppStateTracker {
     
     // MARK: - 状态查询
     
-    /// 获取所有被用户隐藏的应用
-    /// - Returns: bundle identifier 列表
     func getAllHiddenByUser() -> [String] {
         return hiddenByUserStates.filter { $0.value }.map { $0.key }
     }
     
-    /// 清除所有状态
     func clearAllStates() {
         hiddenByUserStates.removeAll()
+        lastClickTime.removeAll()
         print("📍 已清除所有状态")
     }
     
     // MARK: - 调试
     
-    /// 打印当前状态
     func printCurrentStates() {
         print("📊 应用状态追踪:")
         if hiddenByUserStates.isEmpty {
@@ -193,4 +197,3 @@ final class AppStateTracker {
         }
     }
 }
-
