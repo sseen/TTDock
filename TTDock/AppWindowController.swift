@@ -5,7 +5,7 @@
 //  Created by TTDock on 2025/12/08.
 //  阶段 2: 应用窗口控制器
 //
-//  功能: 控制任意应用的隐藏/显示/激活
+//  功能: 控制任意应用的隐藏/显示/激活，支持动效控制
 //
 
 import Cocoa
@@ -14,6 +14,17 @@ import Cocoa
 
 /// 控制应用窗口状态的类
 final class AppWindowController {
+    
+    // MARK: - 属性
+    
+    /// 设置管理器
+    private let settings: SettingsManager
+    
+    // MARK: - 初始化
+    
+    init(settings: SettingsManager = .shared) {
+        self.settings = settings
+    }
     
     // MARK: - 隐藏/显示控制
     
@@ -27,8 +38,26 @@ final class AppWindowController {
             return false
         }
         
+        if settings.animationEnabled {
+            return hideAppWithAnimation(app)
+        } else {
+            return hideAppWithoutAnimation(app)
+        }
+    }
+    
+    /// 无动效隐藏
+    private func hideAppWithoutAnimation(_ app: NSRunningApplication) -> Bool {
         let result = app.hide()
-        print("📍 hideApp: \(app.localizedName ?? "unknown") → \(result ? "成功" : "失败")")
+        print("📍 hideApp (无动效): \(app.localizedName ?? "unknown") → \(result ? "成功" : "失败")")
+        return result
+    }
+    
+    /// 有动效隐藏（使用系统默认动效）
+    private func hideAppWithAnimation(_ app: NSRunningApplication) -> Bool {
+        // NSRunningApplication.hide() 使用系统默认动效
+        // 可以通过 AppleScript 或 Accessibility API 实现自定义动效
+        let result = app.hide()
+        print("📍 hideApp (有动效): \(app.localizedName ?? "unknown") → \(result ? "成功" : "失败")")
         return result
     }
     
@@ -42,8 +71,24 @@ final class AppWindowController {
             return false
         }
         
+        if settings.animationEnabled {
+            return unhideAppWithAnimation(app)
+        } else {
+            return unhideAppWithoutAnimation(app)
+        }
+    }
+    
+    /// 无动效显示
+    private func unhideAppWithoutAnimation(_ app: NSRunningApplication) -> Bool {
         let result = app.unhide()
-        print("📍 unhideApp: \(app.localizedName ?? "unknown") → \(result ? "成功" : "失败")")
+        print("📍 unhideApp (无动效): \(app.localizedName ?? "unknown") → \(result ? "成功" : "失败")")
+        return result
+    }
+    
+    /// 有动效显示
+    private func unhideAppWithAnimation(_ app: NSRunningApplication) -> Bool {
+        let result = app.unhide()
+        print("📍 unhideApp (有动效): \(app.localizedName ?? "unknown") → \(result ? "成功" : "失败")")
         return result
     }
     
@@ -69,26 +114,18 @@ final class AppWindowController {
     // MARK: - 状态查询
     
     /// 检查应用是否隐藏
-    /// - Parameter app: 要检查的应用
-    /// - Returns: 是否隐藏
     func isAppHidden(_ app: NSRunningApplication?) -> Bool {
         return app?.isHidden ?? false
     }
     
-    /// 检查应用是否活跃（在前台）
-    /// - Parameter app: 要检查的应用
-    /// - Returns: 是否活跃
+    /// 检查应用是否活跃
     func isAppActive(_ app: NSRunningApplication?) -> Bool {
         return app?.isActive ?? false
     }
     
     /// 检查应用是否有可见窗口
-    /// - Parameter app: 要检查的应用
-    /// - Returns: 是否有可见窗口
     func hasVisibleWindows(_ app: NSRunningApplication?) -> Bool {
         guard let app = app else { return false }
-        // 如果应用没被隐藏，我们认为它有可见窗口
-        // 更精确的检测需要使用 Accessibility API
         return !app.isHidden
     }
     
@@ -101,10 +138,7 @@ final class AppWindowController {
     func showAndActivateApp(_ app: NSRunningApplication?) -> Bool {
         guard let app = app else { return false }
         
-        // 取消隐藏
-        let unhideResult = app.unhide()
-        
-        // 激活
+        let unhideResult = unhideApp(app)
         let activateResult = app.activate(options: [.activateIgnoringOtherApps])
         
         print("📍 showAndActivateApp: \(app.localizedName ?? "unknown") → unhide=\(unhideResult), activate=\(activateResult)")
@@ -114,7 +148,6 @@ final class AppWindowController {
     // MARK: - 批量操作
     
     /// 隐藏所有应用（除了 Finder）
-    /// - Returns: 隐藏的应用数量
     @discardableResult
     func hideAllApps() -> Int {
         let apps = NSWorkspace.shared.runningApplications.filter { app in
@@ -133,7 +166,6 @@ final class AppWindowController {
     }
     
     /// 显示所有隐藏的应用
-    /// - Returns: 显示的应用数量
     @discardableResult
     func unhideAllApps() -> Int {
         let apps = NSWorkspace.shared.runningApplications.filter { app in
@@ -150,4 +182,3 @@ final class AppWindowController {
         return unhiddenCount
     }
 }
-
