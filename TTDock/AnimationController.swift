@@ -38,7 +38,7 @@ final class AnimationController {
         let animationType = settings.animationType
         let duration = settings.animationDuration
         
-        print("🎬 执行隐藏动画: \(animationType.displayName), 时长: \(duration)s")
+        print("🎬 执行隐藏动画: \(animationType.name), 时长: \(duration)s")
         
         switch animationType {
         case .none:
@@ -61,6 +61,10 @@ final class AnimationController {
         case .slideDown:
             // 向下滑动 - 使用自定义动画
             slideDownApp(app, completion: completion)
+            
+        case .slideUp:
+            // 向上滑动 - 使用自定义动画
+            slideUpApp(app, completion: completion)
         }
     }
     
@@ -78,7 +82,7 @@ final class AnimationController {
         
         let animationType = settings.animationType
         
-        print("🎬 执行显示动画: \(animationType.displayName)")
+        print("🎬 执行显示动画: \(animationType.name)")
         
         switch animationType {
         case .none:
@@ -95,7 +99,7 @@ final class AnimationController {
             // 从最小化恢复
             unminimizeApp(app, completion: completion)
             
-        case .slideDown:
+        case .slideDown, .slideUp:
             app.unhide()
             app.activate(options: [.activateIgnoringOtherApps])
             completion?()
@@ -137,6 +141,16 @@ final class AnimationController {
         minimizeAllWindows(of: app)
         
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            completion?()
+        }
+    }
+    
+    /// 向上滑动隐藏
+    private func slideUpApp(_ app: NSRunningApplication, completion: (() -> Void)?) {
+        // 由于系统限制，这里使用隐藏作为替代
+        app.hide()
+        
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             completion?()
         }
     }
@@ -209,4 +223,3 @@ final class AnimationController {
         return false
     }
 }
-
