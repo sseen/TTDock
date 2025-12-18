@@ -132,3 +132,5 @@ final class RunningAppsManagerTests: XCTestCase {
 }
 
 
+
+
