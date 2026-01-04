@@ -11,108 +11,112 @@ import Cocoa
 
 @main
 class AppDelegate: NSObject, NSApplicationDelegate {
-    
     // MARK: - 属性
-    
+
     private let dockService = TTDockService.shared
     private(set) lazy var windowStateManager = WindowStateManager()
-    
+
     /// 状态栏图标
     private var statusItem: NSStatusItem?
-    
+
     // MARK: - 应用生命周期
-    
-    func applicationDidFinishLaunching(_ aNotification: Notification) {
+
+    func applicationDidFinishLaunching(_: Notification) {
         print("✅ TTDock 启动")
-        
+
         // 设置状态栏图标
         setupStatusBar()
-        
+
         // 检查辅助功能权限
         if !dockService.hasAccessibilityPermission() {
             print("⚠️ 需要辅助功能权限才能监听 Dock 点击")
             print("   请在「系统设置 → 隐私与安全性 → 辅助功能」中添加 TTDock")
             dockService.requestAccessibilityPermission()
         }
-        
+
         // 启动服务
         dockService.start()
         dockService.printStatus()
     }
 
-    func applicationWillTerminate(_ aNotification: Notification) {
+    func applicationWillTerminate(_: Notification) {
         dockService.stop()
         print("👋 TTDock 已退出")
     }
 
-    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
+    func applicationSupportsSecureRestorableState(_: NSApplication) -> Bool {
         return true
     }
-    
+
     // MARK: - 状态栏
-    
+
     private func setupStatusBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        
+
         if let button = statusItem?.button {
             button.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "TTDock")
         }
-        
+
         let menu = NSMenu()
-        
+
         // 动效设置
         let animationItem = NSMenuItem(title: "启用动效", action: #selector(toggleAnimation(_:)), keyEquivalent: "")
         animationItem.state = SettingsManager.shared.animationEnabled ? .on : .off
         menu.addItem(animationItem)
-        
+
         menu.addItem(NSMenuItem.separator())
-        
+
         // 设置
         menu.addItem(NSMenuItem(title: "设置...", action: #selector(openPreferences(_:)), keyEquivalent: ","))
-        
+        menu.addItem(NSMenuItem(title: "统计", action: #selector(openStatistics(_:)), keyEquivalent: ""))
+
         menu.addItem(NSMenuItem.separator())
-        
+
         // 调试
         menu.addItem(NSMenuItem(title: "打印状态", action: #selector(printServiceStatus(_:)), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "打印 Dock 应用", action: #selector(printDockApps(_:)), keyEquivalent: ""))
-        
+
         menu.addItem(NSMenuItem.separator())
-        
+
         // 退出
         menu.addItem(NSMenuItem(title: "退出 TTDock", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        
+
         statusItem?.menu = menu
     }
-    
+
     // MARK: - Dock 点击处理
-    
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         print("🔵 TTDock Dock 点击")
         windowStateManager.toggleMainWindow()
         return true
     }
-    
+
     // MARK: - 菜单操作
-    
+
     @objc private func toggleAnimation(_ sender: NSMenuItem) {
         let newValue = !SettingsManager.shared.animationEnabled
         SettingsManager.shared.animationEnabled = newValue
         sender.state = newValue ? .on : .off
     }
-    
-    @objc private func openPreferences(_ sender: Any?) {
+
+    @objc private func openPreferences(_: Any?) {
         PreferencesWindowController.showPreferences()
     }
-    
-    @IBAction func toggleWindowVisibility(_ sender: Any?) {
+
+    @objc private func openStatistics(_: Any?) {
+        StatisticsWindowController.showStatistics()
+    }
+
+    @IBAction func toggleWindowVisibility(_: Any?) {
         windowStateManager.toggleMainWindow()
     }
-    
-    @objc private func printServiceStatus(_ sender: Any?) {
+
+    @objc private func printServiceStatus(_: Any?) {
         dockService.printStatus()
     }
-    
-    @objc private func printDockApps(_ sender: Any?) {
+
+    @objc private func printDockApps(_: Any?) {
         let apps = dockService.getDockApps()
         print("📱 Dock 应用列表 (\(apps.count) 个):")
         for app in apps {
@@ -123,12 +127,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             print("   \(isActive) \(isHidden) \(name) (\(bundleId))")
         }
     }
-    
-    @IBAction func hideAllApps(_ sender: Any?) {
+
+    @IBAction func hideAllApps(_: Any?) {
         dockService.hideAllApps()
     }
-    
-    @IBAction func showAllApps(_ sender: Any?) {
+
+    @IBAction func showAllApps(_: Any?) {
         dockService.showAllApps()
     }
 }
