@@ -100,13 +100,17 @@ final class BarChartView: NSView {
 // MARK: - 统计列表项视图
 
 final class StatsListItemView: NSView {
+    private let backgroundBox = NSBox()
     private let iconView = NSImageView()
     private let nameLabel = NSTextField(labelWithString: "")
     private let countLabel = NSTextField(labelWithString: "")
+    private let barView = NSView()
 
     var stat: DailyAppStats? {
         didSet { updateUI() }
     }
+
+    var maxCount: Int = 1
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -119,14 +123,29 @@ final class StatsListItemView: NSView {
     }
 
     private func setupUI() {
+        // 背景
+        backgroundBox.boxType = .custom
+        backgroundBox.fillColor = NSColor.controlBackgroundColor
+        backgroundBox.borderColor = NSColor.separatorColor
+        backgroundBox.borderWidth = 0.5
+        backgroundBox.cornerRadius = 8
+        addSubview(backgroundBox)
+
+        // 进度条背景
+        barView.wantsLayer = true
+        barView.layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.15).cgColor
+        barView.layer?.cornerRadius = 4
+        addSubview(barView)
+
         iconView.imageScaling = .scaleProportionallyUpOrDown
         addSubview(iconView)
 
-        nameLabel.font = NSFont.systemFont(ofSize: 13)
+        nameLabel.font = NSFont.systemFont(ofSize: 13, weight: .medium)
         nameLabel.textColor = .labelColor
+        nameLabel.lineBreakMode = .byTruncatingTail
         addSubview(nameLabel)
 
-        countLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        countLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)
         countLabel.textColor = .systemBlue
         countLabel.alignment = .right
         addSubview(countLabel)
@@ -135,14 +154,24 @@ final class StatsListItemView: NSView {
     override func layout() {
         super.layout()
 
-        let iconSize: CGFloat = 24
-        iconView.frame = NSRect(x: 8, y: (bounds.height - iconSize) / 2, width: iconSize, height: iconSize)
+        backgroundBox.frame = bounds.insetBy(dx: 0, dy: 2)
 
-        let countWidth: CGFloat = 40
-        countLabel.frame = NSRect(x: bounds.width - countWidth - 8, y: (bounds.height - 18) / 2, width: countWidth, height: 18)
+        let iconSize: CGFloat = 28
+        iconView.frame = NSRect(x: 12, y: (bounds.height - iconSize) / 2, width: iconSize, height: iconSize)
 
-        let nameX = iconView.frame.maxX + 10
-        nameLabel.frame = NSRect(x: nameX, y: (bounds.height - 18) / 2, width: countLabel.frame.minX - nameX - 8, height: 18)
+        let countWidth: CGFloat = 50
+        countLabel.frame = NSRect(x: bounds.width - countWidth - 12, y: (bounds.height - 20) / 2, width: countWidth, height: 20)
+
+        let nameX = iconView.frame.maxX + 12
+        nameLabel.frame = NSRect(x: nameX, y: (bounds.height - 20) / 2, width: countLabel.frame.minX - nameX - 12, height: 20)
+
+        // 进度条（基于次数比例）
+        if let stat = stat, maxCount > 0 {
+            let ratio = CGFloat(stat.count) / CGFloat(maxCount)
+            let barWidth = (bounds.width - 24) * ratio
+            barView.frame = NSRect(x: 0, y: 2, width: barWidth, height: bounds.height - 4)
+            barView.layer?.cornerRadius = 8
+        }
     }
 
     private func updateUI() {
@@ -150,6 +179,7 @@ final class StatsListItemView: NSView {
         iconView.image = stat.appIcon
         nameLabel.stringValue = stat.appName
         countLabel.stringValue = "\(stat.count) 次"
+        needsLayout = true
     }
 }
 
@@ -283,20 +313,34 @@ final class StatisticsWindowController: NSWindowController {
 
         y -= 20
 
+        // === 列表标题 ===
+        let listTitleLabel = NSTextField(labelWithString: "📋 详细列表")
+        listTitleLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        listTitleLabel.textColor = .secondaryLabelColor
+        listTitleLabel.frame = NSRect(x: 20, y: y, width: 100, height: 16)
+        contentView.addSubview(listTitleLabel)
+
+        y -= 20
+
         // === 列表区域 ===
         scrollView = NSScrollView(frame: NSRect(x: 20, y: 15, width: 460, height: y - 15))
         scrollView.autoresizingMask = [.width, .height]
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
+        scrollView.drawsBackground = false
 
         listStackView = NSStackView()
         listStackView.orientation = .vertical
-        listStackView.spacing = 4
-        listStackView.alignment = .leading
+        listStackView.spacing = 6
+        listStackView.alignment = .centerX
+        listStackView.translatesAutoresizingMaskIntoConstraints = false
 
-        let clipView = NSClipView()
-        clipView.documentView = listStackView
-        scrollView.contentView = clipView
+        // 使用 FlippedView 让内容从顶部开始显示
+        let documentView = NSView()
+        documentView.translatesAutoresizingMaskIntoConstraints = false
+        documentView.addSubview(listStackView)
+
+        scrollView.documentView = documentView
 
         contentView.addSubview(scrollView)
 
@@ -321,13 +365,16 @@ final class StatisticsWindowController: NSWindowController {
         // 更新列表
         listStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
+        let maxCount = stats.first?.count ?? 1 // 最大次数（用于进度条）
+
         for stat in stats {
-            let itemView = StatsListItemView(frame: NSRect(x: 0, y: 0, width: 440, height: 36))
+            let itemView = StatsListItemView(frame: NSRect(x: 0, y: 0, width: 440, height: 44))
+            itemView.maxCount = maxCount
             itemView.stat = stat
             itemView.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
                 itemView.widthAnchor.constraint(equalToConstant: 440),
-                itemView.heightAnchor.constraint(equalToConstant: 36),
+                itemView.heightAnchor.constraint(equalToConstant: 44),
             ])
             listStackView.addArrangedSubview(itemView)
         }
