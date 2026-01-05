@@ -15,6 +15,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let dockService = TTDockService.shared
     private(set) lazy var windowStateManager = WindowStateManager()
+    private var permissionsGuideWindowController: PermissionsGuideWindowController?
 
     /// 状态栏图标
     private var statusItem: NSStatusItem?
@@ -27,16 +28,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 设置状态栏图标
         setupStatusBar()
 
-        // 检查辅助功能权限
-        if !dockService.hasAccessibilityPermission() {
-            print("⚠️ 需要辅助功能权限才能监听 Dock 点击")
-            print("   请在「系统设置 → 隐私与安全性 → 辅助功能」中添加 TTDock")
-            dockService.requestAccessibilityPermission()
-        }
-
         // 启动服务
         dockService.start()
         dockService.printStatus()
+
+        // A 方案：启动时缺权限弹一次引导 Sheet
+        presentPermissionsGuideIfNeeded()
     }
 
     func applicationWillTerminate(_: Notification) {
@@ -69,6 +66,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // 设置
         menu.addItem(NSMenuItem(title: "设置...", action: #selector(openPreferences(_:)), keyEquivalent: ","))
         menu.addItem(NSMenuItem(title: "统计", action: #selector(openStatistics(_:)), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "权限设置...", action: #selector(openPermissionsGuide(_:)), keyEquivalent: ""))
 
         menu.addItem(NSMenuItem.separator())
 
@@ -108,6 +106,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         StatisticsWindowController.showStatistics()
     }
 
+    @objc private func openPermissionsGuide(_: Any?) {
+        presentPermissionsGuide(force: true)
+    }
+
     @IBAction func toggleWindowVisibility(_: Any?) {
         windowStateManager.toggleMainWindow()
     }
@@ -134,5 +136,42 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     @IBAction func showAllApps(_: Any?) {
         dockService.showAllApps()
+    }
+
+    // MARK: - Permissions Guide
+
+    private func presentPermissionsGuideIfNeeded() {
+        let hasShown = UserDefaults.standard.bool(forKey: "TTDock.hasShownPermissionsGuide")
+        guard !hasShown else { return }
+        presentPermissionsGuide(force: false)
+    }
+
+    private func presentPermissionsGuide(force: Bool) {
+        let monitor = dockService.dockMonitor
+        guard force || !monitor.hasRequiredPermissions() else { return }
+
+        // 确保主窗口可用（Sheet 需要 parent window）
+        windowStateManager.showAllWindows()
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+
+            let parentWindow =
+                NSApp.mainWindow ??
+                NSApp.keyWindow ??
+                NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) }) ??
+                NSApp.windows.first(where: { !($0 is NSPanel) })
+
+            guard let parentWindow else { return }
+
+            UserDefaults.standard.set(true, forKey: "TTDock.hasShownPermissionsGuide")
+
+            let wc = PermissionsGuideWindowController(dockMonitor: monitor)
+            self.permissionsGuideWindowController = wc
+            wc.presentAsSheet(on: parentWindow)
+
+            // 触发一次系统权限弹窗（如果尚未授权）
+            monitor.requestRequiredPermissions()
+        }
     }
 }

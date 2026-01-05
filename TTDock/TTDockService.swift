@@ -45,19 +45,18 @@ final class TTDockService {
             print("⚠️ 服务已在运行")
             return
         }
-        
-        if !dockMonitor.hasAccessibilityPermission() {
-            print("⚠️ 需要辅助功能权限")
-            dockMonitor.requestAccessibilityPermission()
-        }
-        
+
         // 启动 Dock 点击监听，使用新的回调签名
         dockMonitor.startMonitoring { [weak self] bundleId, wasAlreadyFrontmost in
             self?.handleDockClick(bundleId: bundleId, wasAlreadyFrontmost: wasAlreadyFrontmost)
         }
         
         isRunning = true
-        print("🚀 TTDockService 已启动")
+        if dockMonitor.isMonitoring {
+            print("🚀 TTDockService 已启动")
+        } else {
+            print("⏳ TTDockService 启动中：等待权限授权后自动启用监听")
+        }
         appsManager.printDockApps()
     }
     
@@ -142,6 +141,7 @@ final class TTDockService {
         print("📊 TTDockService 状态:")
         print("   运行中: \(isRunning)")
         print("   辅助功能权限: \(hasAccessibilityPermission())")
+        print("   Dock 点击监听: \(dockMonitor.isMonitoring)")
         print("   Dock 应用数量: \(getDockApps().count)")
         stateTracker.printCurrentStates()
     }

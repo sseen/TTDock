@@ -24,6 +24,7 @@ final class DockClickMonitor {
     private(set) var isMonitoring: Bool = false
     private var eventMonitor: Any?
     private var clickHandler: ClickHandler?
+    private var permissionRetryTimer: Timer?
     private var cachedDockApp: NSRunningApplication?
     private var cachedDockFrame: CGRect = .zero
     private var lastFrameUpdate: Date = .distantPast
@@ -52,32 +53,45 @@ final class DockClickMonitor {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         AXIsProcessTrustedWithOptions(options)
     }
+
+    func hasInputMonitoringPermission() -> Bool {
+        if #available(macOS 10.15, *) {
+            return CGPreflightListenEventAccess()
+        }
+        return true
+    }
+
+    func requestInputMonitoringPermission() {
+        if #available(macOS 10.15, *) {
+            _ = CGRequestListenEventAccess()
+        }
+    }
+
+    func hasRequiredPermissions() -> Bool {
+        return hasAccessibilityPermission() && hasInputMonitoringPermission()
+    }
+
+    func requestRequiredPermissions() {
+        requestAccessibilityPermission()
+        requestInputMonitoringPermission()
+    }
     
     // MARK: - 监听控制
     
     func startMonitoring(handler: @escaping ClickHandler) {
-        guard !isMonitoring else {
-            print("⚠️ 已经在监听中")
-            return
-        }
-        
-        guard hasAccessibilityPermission() else {
-            print("⚠️ 需要辅助功能权限")
-            requestAccessibilityPermission()
+        guard !isMonitoring, permissionRetryTimer == nil else {
+            print("⚠️ Dock 点击监听已在启动/运行中")
             return
         }
         
         self.clickHandler = handler
-        
-        eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
-            self?.handleMouseDown(event)
-        }
-        
-        isMonitoring = true
-        print("✅ Dock 点击监听已启动")
+        ensureMonitoringStarted()
     }
-    
+
     func stopMonitoring() {
+        permissionRetryTimer?.invalidate()
+        permissionRetryTimer = nil
+
         if let monitor = eventMonitor {
             NSEvent.removeMonitor(monitor)
             eventMonitor = nil
@@ -86,6 +100,41 @@ final class DockClickMonitor {
         clickHandler = nil
         isMonitoring = false
         print("🛑 Dock 点击监听已停止")
+    }
+
+    private func ensureMonitoringStarted() {
+        guard !isMonitoring else { return }
+
+        guard hasRequiredPermissions() else {
+            print("⚠️ 需要权限才能监听 Dock 点击（辅助功能 + 输入监控）")
+            requestRequiredPermissions()
+
+            permissionRetryTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
+                guard let self else {
+                    timer.invalidate()
+                    return
+                }
+                if self.hasRequiredPermissions() {
+                    timer.invalidate()
+                    self.permissionRetryTimer = nil
+                    self.ensureMonitoringStarted()
+                }
+            }
+            return
+        }
+
+        eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
+            self?.handleMouseDown(event)
+        }
+
+        guard eventMonitor != nil else {
+            print("⚠️ 启动全局鼠标监听失败（可能缺少「输入监控」权限）")
+            requestInputMonitoringPermission()
+            return
+        }
+
+        isMonitoring = true
+        print("✅ Dock 点击监听已启动")
     }
     
     // MARK: - 事件处理
