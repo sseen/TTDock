@@ -25,8 +25,8 @@ final class BarChartView: NSView {
         }
 
         // 绘制背景
-        NSColor.windowBackgroundColor.setFill()
-        dirtyRect.fill()
+        // NSColor.windowBackgroundColor.setFill()
+        // dirtyRect.fill()
 
         let maxCount = data.map { $0.count }.max() ?? 1
         let barWidth: CGFloat = 40

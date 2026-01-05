@@ -8,7 +8,7 @@
 
 import Cocoa
 
-class ViewController: NSViewController {
+class ViewController: NSViewController, NSTabViewDelegate {
     // MARK: - UI 组件
 
     private var tabView: NSTabView!
@@ -76,6 +76,21 @@ class ViewController: NSViewController {
 
         // 默认选中
         tabView.selectTabViewItem(at: 0)
+
+        // 设置代理以监听切换
+        tabView.delegate = self
+    }
+
+    // MARK: - NSTabViewDelegate
+
+    @objc func tabView(_: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+        // 切换 Tab 时强制触发一次布局刷新，解决内容“不可见”或“偏移”问题
+        view.window?.layoutIfNeeded()
+        tabViewItem?.view?.layoutSubtreeIfNeeded()
+
+        if tabViewItem?.identifier as? String == "statistics" {
+            refreshStatistics()
+        }
     }
 
     // MARK: - Statistics View Construction
@@ -92,8 +107,10 @@ class ViewController: NSViewController {
         toolbar.alignment = .centerY
         container.addSubview(toolbar)
 
-        let prevButton = NSButton(title: "◀︎", target: self, action: #selector(previousDay))
+        let prevButton = NSButton(title: "◀", target: self, action: #selector(previousDay))
         prevButton.bezelStyle = .rounded
+        prevButton.font = NSFont.systemFont(ofSize: 15, weight: .bold)
+        prevButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
 
         datePicker = NSDatePicker()
         datePicker.datePickerStyle = .textField
@@ -104,11 +121,14 @@ class ViewController: NSViewController {
         datePicker.action = #selector(dateChanged)
         datePicker.widthAnchor.constraint(equalToConstant: 100).isActive = true
 
-        let nextButton = NSButton(title: "▶︎", target: self, action: #selector(nextDay))
+        let nextButton = NSButton(title: "▶", target: self, action: #selector(nextDay))
         nextButton.bezelStyle = .rounded
+        nextButton.font = NSFont.systemFont(ofSize: 15, weight: .bold)
+        nextButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
 
         let todayButton = NSButton(title: "今天", target: self, action: #selector(goToToday))
         todayButton.bezelStyle = .rounded
+        todayButton.widthAnchor.constraint(equalToConstant: 50).isActive = true
 
         let spacer = NSView() // 弹簧占位
 
@@ -160,9 +180,7 @@ class ViewController: NSViewController {
         listStackView = NSStackView()
         listStackView.orientation = .vertical
         listStackView.spacing = 6
-        listStackView.alignment = .centerX // Changed to centerX to fill width naturally
-        // StackView 必须有 intrinsic content size 或者被约束
-        // 我们把它放在 ScrollView 的 documentView 中 (Flipped)
+        listStackView.alignment = .leading // 左对齐，配合宽度约束实现自适应
 
         let documentView = FlippedView()
         documentView.translatesAutoresizingMaskIntoConstraints = false
@@ -179,6 +197,10 @@ class ViewController: NSViewController {
         ])
 
         listScrollView.documentView = documentView
+
+        // documentView 宽度跟随 ScrollView 的 clipView 宽度，实现自适应
+        documentView.widthAnchor.constraint(equalTo: listScrollView.contentView.widthAnchor).isActive = true
+
         container.addSubview(listScrollView)
 
         // --- 整体布局约束 ---
@@ -239,11 +261,15 @@ class ViewController: NSViewController {
         stack.alignment = .centerX
         container.addSubview(stack)
 
-        // 居中约束
+        // 居中约束 - 同时限制边界防止贯穿
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            stack.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, multiplier: 0.9),
+            stack.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, constant: -40),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 20),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -20),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -20),
         ])
 
         // 图标
@@ -345,9 +371,26 @@ class ViewController: NSViewController {
         listStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
         if stats.isEmpty {
-            let emptyLabel = NSTextField(labelWithString: "暂无数据")
+            // 空态占位：保持与有数据时类似的高度感和对齐
+            let emptyContainer = NSView()
+            emptyContainer.translatesAutoresizingMaskIntoConstraints = false
+            listStackView.addArrangedSubview(emptyContainer)
+
+            // 至少占据 200pt 高度以便垂直居中
+            emptyContainer.heightAnchor.constraint(equalToConstant: 200).isActive = true
+            emptyContainer.widthAnchor.constraint(equalTo: listStackView.widthAnchor).isActive = true
+
+            let emptyLabel = NSTextField(labelWithString: "📅 该日期暂无统计数据")
+            emptyLabel.translatesAutoresizingMaskIntoConstraints = false
             emptyLabel.textColor = .tertiaryLabelColor
-            listStackView.addArrangedSubview(emptyLabel)
+            emptyLabel.font = NSFont.systemFont(ofSize: 14)
+            emptyLabel.alignment = .center
+            emptyContainer.addSubview(emptyLabel)
+
+            NSLayoutConstraint.activate([
+                emptyLabel.centerXAnchor.constraint(equalTo: emptyContainer.centerXAnchor),
+                emptyLabel.centerYAnchor.constraint(equalTo: emptyContainer.centerYAnchor),
+            ])
         } else {
             let maxCount = stats.first?.count ?? 1
             for stat in stats {
