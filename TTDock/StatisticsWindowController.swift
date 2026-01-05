@@ -110,7 +110,9 @@ final class StatsListItemView: NSView {
         didSet { updateUI() }
     }
 
-    var maxCount: Int = 1
+    var maxCount: Int = 1 {
+        didSet { updateBarWidth() }
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -123,19 +125,19 @@ final class StatsListItemView: NSView {
     }
 
     private func setupUI() {
-        // 背景
+        wantsLayer = true
+
+        // 进度条背景 - 放在最底层
+        barView.wantsLayer = true
+        addSubview(barView)
+
+        // 背景边框
         backgroundBox.boxType = .custom
-        backgroundBox.fillColor = NSColor.controlBackgroundColor
+        backgroundBox.fillColor = .clear
         backgroundBox.borderColor = NSColor.separatorColor
         backgroundBox.borderWidth = 0.5
         backgroundBox.cornerRadius = 8
         addSubview(backgroundBox)
-
-        // 进度条背景
-        barView.wantsLayer = true
-        barView.layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.15).cgColor
-        barView.layer?.cornerRadius = 4
-        addSubview(barView)
 
         iconView.imageScaling = .scaleProportionallyUpOrDown
         addSubview(iconView)
@@ -143,35 +145,50 @@ final class StatsListItemView: NSView {
         nameLabel.font = NSFont.systemFont(ofSize: 13, weight: .medium)
         nameLabel.textColor = .labelColor
         nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.backgroundColor = .clear
+        nameLabel.drawsBackground = false
         addSubview(nameLabel)
 
         countLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)
         countLabel.textColor = .systemBlue
         countLabel.alignment = .right
+        countLabel.backgroundColor = .clear
+        countLabel.drawsBackground = false
         addSubview(countLabel)
+    }
+
+    override func updateLayer() {
+        super.updateLayer()
+        // 在这里设置 layer 属性，确保 layer 已创建
+        barView.layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.2).cgColor
+        barView.layer?.cornerRadius = 6
     }
 
     override func layout() {
         super.layout()
 
-        backgroundBox.frame = bounds.insetBy(dx: 0, dy: 2)
+        backgroundBox.frame = bounds.insetBy(dx: 0, dy: 1)
 
         let iconSize: CGFloat = 28
         iconView.frame = NSRect(x: 12, y: (bounds.height - iconSize) / 2, width: iconSize, height: iconSize)
 
-        let countWidth: CGFloat = 50
+        let countWidth: CGFloat = 55
         countLabel.frame = NSRect(x: bounds.width - countWidth - 12, y: (bounds.height - 20) / 2, width: countWidth, height: 20)
 
-        let nameX = iconView.frame.maxX + 12
-        nameLabel.frame = NSRect(x: nameX, y: (bounds.height - 20) / 2, width: countLabel.frame.minX - nameX - 12, height: 20)
+        let nameX = iconView.frame.maxX + 10
+        nameLabel.frame = NSRect(x: nameX, y: (bounds.height - 20) / 2, width: countLabel.frame.minX - nameX - 8, height: 20)
 
-        // 进度条（基于次数比例）
-        if let stat = stat, maxCount > 0 {
-            let ratio = CGFloat(stat.count) / CGFloat(maxCount)
-            let barWidth = (bounds.width - 24) * ratio
-            barView.frame = NSRect(x: 0, y: 2, width: barWidth, height: bounds.height - 4)
-            barView.layer?.cornerRadius = 8
+        updateBarWidth()
+    }
+
+    private func updateBarWidth() {
+        guard let stat = stat, maxCount > 0, bounds.width > 0 else {
+            barView.frame = .zero
+            return
         }
+        let ratio = CGFloat(stat.count) / CGFloat(maxCount)
+        let barWidth = max((bounds.width) * ratio, 20)
+        barView.frame = NSRect(x: 0, y: 1, width: barWidth, height: bounds.height - 2)
     }
 
     private func updateUI() {
@@ -179,7 +196,8 @@ final class StatsListItemView: NSView {
         iconView.image = stat.appIcon
         nameLabel.stringValue = stat.appName
         countLabel.stringValue = "\(stat.count) 次"
-        needsLayout = true
+        updateBarWidth()
+        needsDisplay = true
     }
 }
 
