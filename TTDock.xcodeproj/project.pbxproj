@@ -293,6 +293,8 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSMainStoryboardFile = Main;
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				INFOPLIST_KEY_SUFeedURL = "https://raw.githubusercontent.com/sseen/ohmydock/main/appcast.xml";
+				INFOPLIST_KEY_SUPublicEDKey = "VaEQOKOoicsRpY2sF89/W8jta/TuFy+BhNTRAfoms7c=";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -328,6 +330,8 @@
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSMainStoryboardFile = Main;
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				INFOPLIST_KEY_SUFeedURL = "https://raw.githubusercontent.com/sseen/ohmydock/main/appcast.xml";
+				INFOPLIST_KEY_SUPublicEDKey = "VaEQOKOoicsRpY2sF89/W8jta/TuFy+BhNTRAfoms7c=";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

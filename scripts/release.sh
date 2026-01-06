@@ -140,37 +140,48 @@ log_info "DMG 创建成功 (${DMG_SIZE} bytes)"
 # 步骤 2: Sparkle 签名
 log_info "步骤 2/6: Sparkle 签名..."
 
-# 查找 sign_update 工具
-SIGN_TOOL=$(find ~/Library/Developer/Xcode/DerivedData -name "sign_update" -type f 2>/dev/null | head -1)
+# 查找 sign_update 工具（优先 artifacts 目录）
+SIGN_TOOL=$(find ~/Library/Developer/Xcode/DerivedData -path "*/artifacts/*/bin/sign_update" -type f 2>/dev/null | head -1 || true)
 
+SIGNATURE=""
 if [ -z "$SIGN_TOOL" ] || [ ! -x "$SIGN_TOOL" ]; then
     log_warn "找不到 Sparkle sign_update 工具"
-    log_warn "跳过签名（请确保已在 Xcode 中构建过项目以下载 Sparkle）"
-    SIGNATURE=""
+    log_warn "跳过签名"
 else
-    SIGN_OUTPUT=$("$SIGN_TOOL" "$DMG_PATH" 2>&1)
+    # 使用 || true 避免 set -e 导致退出
+    SIGN_OUTPUT=$("$SIGN_TOOL" "$DMG_PATH" 2>&1) || true
     # 提取签名值
-    SIGNATURE=$(echo "$SIGN_OUTPUT" | grep -o 'sparkle:edSignature="[^"]*"' | cut -d'"' -f2)
+    SIGNATURE=$(echo "$SIGN_OUTPUT" | grep -o 'sparkle:edSignature="[^"]*"' | cut -d'"' -f2 || true)
     if [ -n "$SIGNATURE" ]; then
         log_info "签名成功"
     else
-        log_warn "签名输出: $SIGN_OUTPUT"
-        SIGNATURE=""
+        # 检查是否是缺少密钥的问题
+        if echo "$SIGN_OUTPUT" | grep -qi "key\|secret\|generate"; then
+            log_warn "签名失败：需要先生成 EdDSA 密钥"
+            GENERATE_KEYS=$(find ~/Library/Developer/Xcode/DerivedData -path "*/artifacts/*/bin/generate_keys" -type f 2>/dev/null | head -1 || true)
+            if [ -n "$GENERATE_KEYS" ]; then
+                log_warn "运行: $GENERATE_KEYS"
+            fi
+        else
+            log_warn "签名跳过：$SIGN_OUTPUT"
+        fi
     fi
 fi
 
 # 步骤 3: 上传到 GitHub Releases
 log_info "步骤 3/6: 上传到 GitHub Releases..."
 
-TAG_NAME="v${VERSION}"
-RELEASE_TITLE="OhMyDock ${VERSION}"
-RELEASE_NOTES="Release version ${VERSION}"
+# Tag 格式: v{VERSION}.{BUILD} 例如 v1.0.34
+TAG_NAME="v${VERSION}.${BUILD_NUMBER}"
+RELEASE_TITLE="OhMyDock ${VERSION} (Build ${BUILD_NUMBER})"
+RELEASE_NOTES="Release version ${VERSION} (Build ${BUILD_NUMBER})"
 
 # 检查 release 是否已存在
 if gh release view "$TAG_NAME" --repo "$RELEASE_REPO" &> /dev/null; then
-    log_warn "Release $TAG_NAME 已存在，将上传资产到现有 release"
+    log_warn "Release $TAG_NAME 已存在，覆盖上传..."
     gh release upload "$TAG_NAME" "$DMG_PATH" --repo "$RELEASE_REPO" --clobber > /dev/null 2>&1
 else
+    # 创建新 release
     gh release create "$TAG_NAME" "$DMG_PATH" \
         --repo "$RELEASE_REPO" \
         --title "$RELEASE_TITLE" \
