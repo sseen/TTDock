@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <channel>
+        <title>TTDock Updates</title>
+        <description>TTDock application updates</description>
+        <language>en</language>
+
+        <!-- 最新版本 -->
+        <item>
+            <title>Version 1.0.0</title>
+            <description>
+                <![CDATA[
+                    <h2>TTDock 1.0.0</h2>
+                    <ul>
+                        <li>首次发布</li>
+                        <li>Windows 11 风格的 Dock 点击切换功能</li>
+                        <li>应用隐藏次数统计</li>
+                    </ul>
+                ]]>
+            </description>
+            <pubDate>Mon, 06 Jan 2026 00:00:00 +0900</pubDate>
+            
+            <!-- 版本号必须与 Info.plist 中的 CFBundleShortVersionString 匹配 -->
+            <sparkle:version>31</sparkle:version>
+            <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+            
+            <!-- 最低系统要求 -->
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            
+            <!-- DMG 下载地址 - 需要替换为你的实际 URL -->
+            <enclosure 
+                url="https://github.com/YOUR_USERNAME/TTDock/releases/download/v1.0.0/TTDock.dmg"
+                length="0"
+                type="application/octet-stream"
+                sparkle:edSignature="YOUR_SIGNATURE_HERE"
+            />
+        </item>
+
+    </channel>
+</rss>

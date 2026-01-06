@@ -8,6 +8,7 @@
 //
 
 import Cocoa
+import Sparkle
 
 @main
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -19,6 +20,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 状态栏图标
     private var statusItem: NSStatusItem?
+
+    /// Sparkle 自动更新控制器
+    private let updaterController = SPUStandardUpdaterController(
+        startingUpdater: true,
+        updaterDelegate: nil,
+        userDriverDelegate: nil
+    )
 
     // MARK: - 应用生命周期
 
@@ -69,6 +77,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(NSMenuItem(title: "权限设置...", action: #selector(openPermissionsGuide(_:)), keyEquivalent: ""))
 
         menu.addItem(NSMenuItem.separator())
+
+        // 检查更新
+        let checkUpdateItem = NSMenuItem(title: "检查更新...", action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
+        checkUpdateItem.target = updaterController
+        menu.addItem(checkUpdateItem)
 
         // 调试
         menu.addItem(NSMenuItem(title: "打印状态", action: #selector(printServiceStatus(_:)), keyEquivalent: ""))
