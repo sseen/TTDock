@@ -4,5 +4,8 @@
 <dict>
     <key>com.apple.security.automation.apple-events</key>
     <true/>
+    <!-- Hardened Runtime: 允许访问辅助功能 API -->
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
 </dict>
 </plist>

@@ -105,7 +105,11 @@ final class DockClickMonitor {
     private func ensureMonitoringStarted() {
         guard !isMonitoring else { return }
 
-        guard hasRequiredPermissions() else {
+        let hasAX = hasAccessibilityPermission()
+        let hasInput = hasInputMonitoringPermission()
+        print("🔐 权限检查: AX=\(hasAX), Input=\(hasInput)")
+
+        guard hasAX && hasInput else {
             print("⚠️ 需要权限才能监听 Dock 点击（辅助功能 + 输入监控）")
             requestRequiredPermissions()
 
@@ -123,18 +127,22 @@ final class DockClickMonitor {
             return
         }
 
+        print("📝 正在创建全局事件监听器...")
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
             self?.handleMouseDown(event)
         }
 
-        guard eventMonitor != nil else {
-            print("⚠️ 启动全局鼠标监听失败（可能缺少「输入监控」权限）")
+        if eventMonitor != nil {
+            isMonitoring = true
+            print("✅ Dock 点击监听已启动")
+        } else {
+            print("❌ 创建全局鼠标监听失败！")
+            print("   可能原因:")
+            print("   1. 缺少「输入监控」权限")
+            print("   2. Hardened Runtime 限制")
+            print("   3. 需要重启应用或注销/登录")
             requestInputMonitoringPermission()
-            return
         }
-
-        isMonitoring = true
-        print("✅ Dock 点击监听已启动")
     }
     
     // MARK: - 事件处理
