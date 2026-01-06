@@ -7,8 +7,8 @@
 //  权限引导 Sheet（辅助功能 + 输入监控）
 //
 
-import Cocoa
 import ApplicationServices
+import Cocoa
 
 final class PermissionsGuideWindowController: NSWindowController {
     private let dockMonitor: DockClickMonitor
@@ -35,7 +35,7 @@ final class PermissionsGuideWindowController: NSWindowController {
         refreshStatus()
     }
 
-    required init?(coder: NSCoder) {
+    required init?(coder _: NSCoder) {
         return nil
     }
 
@@ -154,7 +154,7 @@ final class PermissionsGuideWindowController: NSWindowController {
         accessibilityStatusLabel.stringValue = ax ? "✅ 已开启" : "❌ 未开启"
         inputMonitoringStatusLabel.stringValue = input ? "✅ 已开启" : "❌ 未开启"
 
-        if ax && input {
+        if ax, input {
             hintLabel.stringValue = "权限已开启：如果仍无效，请重启 TTDock（或稍等片刻让监听自动启动）。"
         } else {
             hintLabel.stringValue = "开启后建议点击「重新检测」，或直接重启 TTDock。"
@@ -173,11 +173,21 @@ final class PermissionsGuideWindowController: NSWindowController {
     }
 
     @objc private func openAccessibilitySettings() {
-        openSystemSettings(urlString: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        // 先请求权限，确保应用被添加到列表中
+        dockMonitor.requestAccessibilityPermission()
+        // 延迟打开设置，让系统有时间添加应用到列表
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            self.openSystemSettings(urlString: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        }
     }
 
     @objc private func openInputMonitoringSettings() {
-        openSystemSettings(urlString: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
+        // 先请求权限，确保应用被添加到列表中
+        dockMonitor.requestInputMonitoringPermission()
+        // 延迟打开设置，让系统有时间添加应用到列表
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            self.openSystemSettings(urlString: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
+        }
     }
 
     private func openSystemSettings(urlString: String) {
@@ -185,4 +195,3 @@ final class PermissionsGuideWindowController: NSWindowController {
         NSWorkspace.shared.open(url)
     }
 }
-
