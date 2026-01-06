@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		41E9BD4E2F0D3D4C00859E11 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 41E9BD4D2F0D3D4C00859E11 /* Sparkle */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		41C340012EE7146B00CF1957 /* TTDock.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TTDock.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				41E9BD4E2F0D3D4C00859E11 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -66,6 +71,7 @@
 			);
 			name = TTDock;
 			packageProductDependencies = (
+				41E9BD4D2F0D3D4C00859E11 /* Sparkle */,
 			);
 			productName = TTDock;
 			productReference = 41C340012EE7146B00CF1957 /* TTDock.app */;
@@ -95,6 +101,9 @@
 			);
 			mainGroup = 41C33FF82EE7146B00CF1957;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				41E9BD4C2F0D3D4C00859E11 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 41C340022EE7146B00CF1957 /* Products */;
 			projectDirPath = "";
@@ -359,6 +368,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		41E9BD4C2F0D3D4C00859E11 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.8.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		41E9BD4D2F0D3D4C00859E11 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 41E9BD4C2F0D3D4C00859E11 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 41C33FF92EE7146B00CF1957 /* Project object */;
 }
