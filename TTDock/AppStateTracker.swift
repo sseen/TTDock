@@ -134,7 +134,19 @@ final class AppStateTracker {
             print("   ▶️ 执行: 隐藏应用")
             markAsHiddenByUser(bundleId: bundleId)
             HideStatisticsManager.shared.recordHide(bundleId: bundleId, appName: app.localizedName ?? bundleId)
-            windowController.hideApp(app)
+
+            // 延迟隐藏：等待 macOS 完成 Dock 点击的激活处理
+            // 否则 hide() 会失败，因为系统正在激活该应用
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                let result = self?.windowController.hideApp(app) ?? false
+                if !result {
+                    print("   ⚠️ 隐藏失败，重试...")
+                    // 如果失败，再等一下重试
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        _ = self?.windowController.hideApp(app)
+                    }
+                }
+            }
 
         case .activate:
             print("   ▶️ 执行: 激活应用")
