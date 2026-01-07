@@ -30,6 +30,12 @@ DMG_VOLUME_NAME="OhMyDock"
 SCHEME="TTDock"
 CONFIGURATION="Release"
 
+# 签名和公证配置
+DEVELOPER_ID="Developer ID Application: shuainan sun (4N44FM69KH)"
+TEAM_ID="4N44FM69KH"
+# 公证凭据存储在 Keychain 中，profile 名称
+NOTARY_PROFILE="ttdock-notary"
+
 # 颜色输出
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -115,8 +121,25 @@ log_info "App: $APP_PATH"
 log_info "DMG: $DMG_PATH"
 log_info "=========================================="
 
-# 步骤 1: 创建 DMG
-log_info "步骤 1/6: 创建 DMG..."
+# 步骤 1: Developer ID 签名
+log_info "步骤 1/8: Developer ID 签名..."
+
+codesign --deep --force --verify --verbose \
+    --sign "$DEVELOPER_ID" \
+    --options runtime \
+    "$APP_PATH" \
+    > /dev/null 2>&1
+
+if ! codesign --verify --deep --strict "$APP_PATH" > /dev/null 2>&1; then
+    log_error "签名验证失败"
+    rm -rf "$WORK_DIR"
+    exit 1
+fi
+
+log_info "签名成功"
+
+# 步骤 2: 创建 DMG
+log_info "步骤 2/8: 创建 DMG..."
 create-dmg \
     --volname "$DMG_VOLUME_NAME" \
     --window-pos 200 120 \
@@ -137,8 +160,43 @@ fi
 DMG_SIZE=$(stat -f%z "$DMG_PATH")
 log_info "DMG 创建成功 (${DMG_SIZE} bytes)"
 
-# 步骤 2: Sparkle 签名
-log_info "步骤 2/6: Sparkle 签名..."
+# 步骤 3: 签名 DMG
+log_info "步骤 3/8: 签名 DMG..."
+
+codesign --force --sign "$DEVELOPER_ID" "$DMG_PATH" > /dev/null 2>&1
+log_info "DMG 签名成功"
+
+# 步骤 4: 公证
+log_info "步骤 4/8: 提交公证 (可能需要几分钟)..."
+
+# 检查公证凭据是否已存储
+if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" > /dev/null 2>&1; then
+    log_warn "公证凭据未配置"
+    log_warn "请运行以下命令配置:"
+    log_warn "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id YOUR_APPLE_ID --team-id $TEAM_ID"
+    log_warn "跳过公证步骤"
+else
+    NOTARY_OUTPUT=$(xcrun notarytool submit "$DMG_PATH" \
+        --keychain-profile "$NOTARY_PROFILE" \
+        --wait 2>&1) || true
+    
+    if echo "$NOTARY_OUTPUT" | grep -q "status: Accepted"; then
+        log_info "公证成功"
+        
+        # 步骤 5: 装订票据
+        log_info "步骤 5/8: 装订公证票据..."
+        xcrun stapler staple "$DMG_PATH" > /dev/null 2>&1
+        log_info "装订成功"
+    else
+        log_warn "公证未完成: $NOTARY_OUTPUT"
+    fi
+fi
+
+# 更新 DMG 大小（公证后可能变化）
+DMG_SIZE=$(stat -f%z "$DMG_PATH")
+
+# 步骤 6: Sparkle 签名
+log_info "步骤 6/8: Sparkle 签名..."
 
 # 查找 sign_update 工具（优先 artifacts 目录）
 SIGN_TOOL=$(find ~/Library/Developer/Xcode/DerivedData -path "*/artifacts/*/bin/sign_update" -type f 2>/dev/null | head -1 || true)
@@ -168,8 +226,8 @@ else
     fi
 fi
 
-# 步骤 3: 上传到 GitHub Releases
-log_info "步骤 3/6: 上传到 GitHub Releases..."
+# 步骤 7: 上传到 GitHub Releases
+log_info "步骤 7/8: 上传到 GitHub Releases..."
 
 # Tag 格式: v{VERSION}.{BUILD} 例如 v1.0.34
 TAG_NAME="v${VERSION}.${BUILD_NUMBER}"
@@ -194,8 +252,8 @@ log_info "上传成功"
 # 获取下载 URL
 DOWNLOAD_URL="https://github.com/${RELEASE_REPO}/releases/download/${TAG_NAME}/${DMG_NAME}"
 
-# 步骤 4: 更新 appcast.xml
-log_info "步骤 4/6: 更新 appcast.xml..."
+# 步骤 8: 更新 appcast.xml
+log_info "步骤 8/8: 更新 appcast.xml..."
 
 # 克隆开源仓库
 REPO_DIR="${WORK_DIR}/ohmydock"
@@ -243,11 +301,8 @@ git push > /dev/null 2>&1
 
 log_info "appcast.xml 已更新并推送"
 
-# 步骤 5: 推送 appcast
-log_info "步骤 5/6: 推送 appcast.xml..."
-
-# 步骤 6: 清理
-log_info "步骤 6/6: 清理临时文件..."
+# 清理
+log_info "清理临时文件..."
 rm -rf "$WORK_DIR"
 
 log_info "=========================================="
