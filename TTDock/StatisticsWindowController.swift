@@ -29,7 +29,7 @@ final class BarChartView: NSView {
         // dirtyRect.fill()
 
         let maxCount = data.map { $0.count }.max() ?? 1
-        let barWidth: CGFloat = 40
+        let barWidth: CGFloat = 30
         let barSpacing: CGFloat = 15
         let bottomPadding: CGFloat = 50
         let topPadding: CGFloat = 20
