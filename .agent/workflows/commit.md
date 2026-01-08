@@ -55,9 +55,8 @@ git diff --cached
 
 **注意**：此步骤仅分析和生成 message，不执行 commit。
 
-### 4. 执行 Commit（需用户确认）
+### 4. 执行 Commit
 
-生成 message 后，询问用户是否执行 commit：
 
 ```bash
 git commit -m "生成的commit message"

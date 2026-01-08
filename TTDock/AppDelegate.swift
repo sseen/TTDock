@@ -11,7 +11,7 @@ import Cocoa
 import Sparkle
 
 @main
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     // MARK: - 属性
 
     private let dockService = TTDockService.shared
@@ -22,11 +22,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
 
     /// Sparkle 自动更新控制器
-    private let updaterController = SPUStandardUpdaterController(
+    private lazy var updaterController: SPUStandardUpdaterController = .init(
         startingUpdater: true,
-        updaterDelegate: nil,
+        updaterDelegate: self,
         userDriverDelegate: nil
     )
+
+    // MARK: - SPUUpdaterDelegate
+
+    func feedURLString(for _: SPUUpdater) -> String? {
+        return "https://raw.githubusercontent.com/sseen/ohmydock/main/appcast.xml"
+    }
 
     // MARK: - 应用生命周期
 
