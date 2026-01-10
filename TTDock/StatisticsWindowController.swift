@@ -265,11 +265,12 @@ final class StatisticsWindowController: NSWindowController {
 
         // 日期选择器
         datePicker = NSDatePicker()
-        datePicker.datePickerStyle = .textField
+        datePicker.datePickerStyle = .clockAndCalendar
+        datePicker.datePickerElements = .yearMonthDay
         datePicker.datePickerMode = .single
         datePicker.dateValue = selectedDate
         datePicker.maxDate = Date()
-        datePicker.frame = NSRect(x: 350, y: y, width: 130, height: 24)
+        datePicker.frame = NSRect(x: 300, y: y, width: 180, height: 24)
         datePicker.target = self
         datePicker.action = #selector(dateChanged(_:))
         contentView.addSubview(datePicker)
