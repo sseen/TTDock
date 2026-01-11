@@ -113,13 +113,15 @@ class ViewController: NSViewController, NSTabViewDelegate {
         prevButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
 
         datePicker = NSDatePicker()
-        datePicker.datePickerStyle = .textField
+        datePicker.datePickerStyle = .textFieldAndStepper
+        datePicker.datePickerElements = .yearMonthDay
+        datePicker.presentsCalendarOverlay = true
         datePicker.datePickerMode = .single
         datePicker.dateValue = selectedDate
         datePicker.maxDate = Date()
         datePicker.target = self
         datePicker.action = #selector(dateChanged)
-        datePicker.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        datePicker.widthAnchor.constraint(equalToConstant: 130).isActive = true
 
         let nextButton = NSButton(title: "▶", target: self, action: #selector(nextDay))
         nextButton.bezelStyle = .rounded

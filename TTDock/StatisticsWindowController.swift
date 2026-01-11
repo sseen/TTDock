@@ -263,14 +263,15 @@ final class StatisticsWindowController: NSWindowController {
         titleLabel.frame = NSRect(x: 20, y: y, width: 150, height: 24)
         contentView.addSubview(titleLabel)
 
-        // 日期选择器
+        // 日期选择器（点击弹出日历）
         datePicker = NSDatePicker()
-        datePicker.datePickerStyle = .clockAndCalendar
+        datePicker.datePickerStyle = .textFieldAndStepper
         datePicker.datePickerElements = .yearMonthDay
+        datePicker.presentsCalendarOverlay = true
         datePicker.datePickerMode = .single
         datePicker.dateValue = selectedDate
         datePicker.maxDate = Date()
-        datePicker.frame = NSRect(x: 300, y: y, width: 180, height: 24)
+        datePicker.frame = NSRect(x: 350, y: y, width: 130, height: 24)
         datePicker.target = self
         datePicker.action = #selector(dateChanged(_:))
         contentView.addSubview(datePicker)
