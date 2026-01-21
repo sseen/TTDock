@@ -40,3 +40,21 @@
 
 ### 12. Sapphire Crystal (icon_crystal.png)
 > macOS app icon for TTDock. Crystal/Gemstone style. A solid block of faceted sapphire or diamond carved into a window shape. Prismatic refractions, caustic lighting, sharp edges. Luxurious, expensive, jewelry-like. 8k render.
+
+### 13. Hyper-Glass Stack (icon_hyper_glass.png)
+> macOS app icon for TTDock, squircle shape. A stack of 3 thin, high-tech glass layers, slightly offset. Each layer has a different frosted treatment and subtle edge lighting (Cyan, Magenta, Yellow). Represents multitasking. Ultra-realistic refraction, heavy use of caustics. White background. 8k render.
+
+### 14. Vibrant Gradient Mesh (icon_gradient_mesh.png)
+> macOS app icon for TTDock, squircle shape. A container of glowing, living gradient mesh. Colors: Deep violet, electric blue, and neon lime blending organically. Inside a thick glass container. The gradient looks like it's moving. High energy, modern, creative. Apple Design Award winner style.
+
+### 15. Ceramic & Gold Luxury (icon_ceramic_gold.png)
+> macOS app icon for TTDock, squircle shape. White high-gloss ceramic body with a matte gold metallic inset representing a window. Extremely premium, luxury material contrast. Soft, studio lighting. Minimalist but expensive looking. Gold foil texture. 8k.
+
+### 16. Phase Shift (icon_phase_shift.png)
+> macOS app icon for TTDock, squircle shape. A beautiful glass window pane that is transitioning into digital glowing particles / wireframe on the right side. Represents the action of 'Hiding' or dematerializing. Cyan to transparent gradient. Futuristic, ethereal, high-tech, sci-fi interface. 8k render.
+
+### 17. Smart Shutter (icon_smart_shutter.png)
+> macOS app icon for TTDock, squircle shape. A sleek, matte dark gray metal shutter vertically sliding down over a vibrant, glowing UI window (frosted glass). The shutter covers half the icon. Mechanical precision, realistic soft shadows, industrial design. The contrast between the boring cover and the exciting content.
+
+### 18. Optical Camouflage (icon_optical_camouflage.png)
+> macOS app icon for TTDock. A window shape that is perfectly blending into the background (transparency), but revealed by a refraction/lens flare at the edge and a slight distortion. "Invisible" concept. Optical glass, prism effect, subtle. Minimalist.
