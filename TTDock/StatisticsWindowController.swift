@@ -222,6 +222,8 @@ final class StatisticsWindowController: NSWindowController {
 
     private var datePicker: NSDatePicker!
     private var chartView: BarChartView!
+    private var gravityBallView: GravityBallView!
+    private var viewModeSegment: NSSegmentedControl!
     private var totalLabel: NSTextField!
     private var listStackView: NSStackView!
     private var scrollView: NSScrollView!
@@ -308,12 +310,26 @@ final class StatisticsWindowController: NSWindowController {
         separator.frame = NSRect(x: 20, y: y, width: 460, height: 1)
         contentView.addSubview(separator)
 
-        y -= 145
+        y -= 30
+
+        // === 视图模式切换 ===
+        viewModeSegment = NSSegmentedControl(labels: ["📊 柱状图", "🎱 重力球"], trackingMode: .selectOne, target: self, action: #selector(viewModeChanged(_:)))
+        viewModeSegment.selectedSegment = 0
+        viewModeSegment.frame = NSRect(x: 150, y: y, width: 200, height: 24)
+        contentView.addSubview(viewModeSegment)
+
+        y -= 150
 
         // === 图表区域 ===
         chartView = BarChartView(frame: NSRect(x: 20, y: y, width: 460, height: 140))
         chartView.autoresizingMask = [.width]
         contentView.addSubview(chartView)
+
+        // === 重力球视图 ===
+        gravityBallView = GravityBallView(frame: NSRect(x: 20, y: y, width: 460, height: 140))
+        gravityBallView.autoresizingMask = [.width]
+        gravityBallView.isHidden = true
+        contentView.addSubview(gravityBallView)
 
         y -= 15
 
@@ -372,8 +388,9 @@ final class StatisticsWindowController: NSWindowController {
     func refreshData() {
         let stats = HideStatisticsManager.shared.getStatsForDate(selectedDate)
 
-        // 更新图表
+        // 更新图表和重力球视图
         chartView.data = stats
+        gravityBallView.data = stats
 
         // 更新总计
         let total = stats.reduce(0) { $0 + $1.count }
@@ -438,6 +455,18 @@ final class StatisticsWindowController: NSWindowController {
         if alert.runModal() == .alertFirstButtonReturn {
             HideStatisticsManager.shared.clearAllRecords()
             refreshData()
+        }
+    }
+
+    @objc private func viewModeChanged(_ sender: NSSegmentedControl) {
+        let isGravityMode = sender.selectedSegment == 1
+        chartView.isHidden = isGravityMode
+        gravityBallView.isHidden = !isGravityMode
+
+        if isGravityMode {
+            gravityBallView.startSimulation()
+        } else {
+            gravityBallView.stopSimulation()
         }
     }
 }
