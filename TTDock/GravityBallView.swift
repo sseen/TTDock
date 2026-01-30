@@ -16,6 +16,7 @@ struct Ball {
     var velocity: CGVector // 速度向量
     var radius: CGFloat // 半径
     var mass: CGFloat // 质量（用于碰撞计算）
+    var color: NSColor // 球体颜色
     let stat: DailyAppStats // 关联的统计数据
 
     /// 根据统计数据创建球体
@@ -34,11 +35,15 @@ struct Ball {
         let vx = CGFloat.random(in: -50 ... 50)
         let vy = CGFloat.random(in: -30 ... 30)
 
+        // 提取主要颜色
+        let color = stat.appIcon?.averageColor() ?? NSColor.systemBlue
+
         return Ball(
             position: CGPoint(x: x, y: y),
             velocity: CGVector(dx: vx, dy: vy),
             radius: radius,
             mass: radius * radius * .pi * 0.01, // 质量与面积成正比
+            color: color,
             stat: stat
         )
     }
@@ -173,7 +178,7 @@ final class GravityBallView: NSView {
         let ballPath = NSBezierPath(ovalIn: rect)
 
         // 使用应用主题色或默认渐变
-        let baseColor = NSColor.systemBlue
+        let baseColor = ball.color
         let gradient = NSGradient(
             starting: baseColor.withAlphaComponent(0.9),
             ending: baseColor.blended(withFraction: 0.3, of: NSColor.black) ?? baseColor
@@ -414,5 +419,44 @@ final class GravityBallView: NSView {
             balls[i].velocity.dx += CGFloat.random(in: -200 ... 200)
             balls[i].velocity.dy += CGFloat.random(in: 100 ... 300)
         }
+    }
+}
+
+// MARK: - 扩展
+
+extension NSImage {
+    /// 计算图片的主色调（平均色）
+    func averageColor() -> NSColor? {
+        guard let cgImage = cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+
+        let inputImage = CIImage(cgImage: cgImage)
+        let extentVector = CIVector(x: inputImage.extent.origin.x,
+                                    y: inputImage.extent.origin.y,
+                                    z: inputImage.extent.size.width,
+                                    w: inputImage.extent.size.height)
+
+        guard let filter = CIFilter(name: "CIAreaAverage", parameters: [
+            kCIInputImageKey: inputImage,
+            kCIInputExtentKey: extentVector,
+        ]) else { return nil }
+
+        guard let outputImage = filter.outputImage else { return nil }
+
+        var bitmap = [UInt8](repeating: 0, count: 4)
+        let context = CIContext(options: [.workingColorSpace: kCFNull as Any])
+
+        context.render(outputImage,
+                       toBitmap: &bitmap,
+                       rowBytes: 4,
+                       bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                       format: .RGBA8,
+                       colorSpace: nil)
+
+        return NSColor(
+            red: CGFloat(bitmap[0]) / 255.0,
+            green: CGFloat(bitmap[1]) / 255.0,
+            blue: CGFloat(bitmap[2]) / 255.0,
+            alpha: CGFloat(bitmap[3]) / 255.0
+        )
     }
 }
