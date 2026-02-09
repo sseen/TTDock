@@ -16,6 +16,8 @@ class ViewController: NSViewController, NSTabViewDelegate {
     // 统计相关组件
     private var datePicker: NSDatePicker!
     private var chartView: BarChartView!
+    private var gravityBallView: GravityBallView!
+    private var viewModeSegment: NSSegmentedControl!
     private var totalLabel: NSTextField!
     private var listStackView: NSStackView!
     private var listScrollView: NSScrollView!
@@ -41,6 +43,12 @@ class ViewController: NSViewController, NSTabViewDelegate {
     override func viewWillAppear() {
         super.viewWillAppear()
         refreshStatistics()
+        updateViewMode()
+    }
+
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        gravityBallView?.stopSimulation()
     }
 
     // MARK: - Setup UI
@@ -90,6 +98,9 @@ class ViewController: NSViewController, NSTabViewDelegate {
 
         if tabViewItem?.identifier as? String == "statistics" {
             refreshStatistics()
+            updateViewMode()
+        } else {
+            gravityBallView?.stopSimulation()
         }
     }
 
@@ -99,18 +110,8 @@ class ViewController: NSViewController, NSTabViewDelegate {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
 
-        // --- 顶部工具栏 (日期控制) ---
-        let toolbar = NSStackView()
-        toolbar.translatesAutoresizingMaskIntoConstraints = false
-        toolbar.orientation = .horizontal
-        toolbar.spacing = 8
-        toolbar.alignment = .centerY
-        container.addSubview(toolbar)
-
-        let prevButton = NSButton(title: "◀", target: self, action: #selector(previousDay))
-        prevButton.bezelStyle = .rounded
-        prevButton.font = NSFont.systemFont(ofSize: 15, weight: .bold)
-        prevButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
+        let titleLabel = NSTextField(labelWithString: "📊 隐藏统计")
+        titleLabel.font = NSFont.systemFont(ofSize: 18, weight: .semibold)
 
         datePicker = NSDatePicker()
         datePicker.datePickerStyle = .textFieldAndStepper
@@ -123,47 +124,81 @@ class ViewController: NSViewController, NSTabViewDelegate {
         datePicker.action = #selector(dateChanged)
         datePicker.widthAnchor.constraint(equalToConstant: 130).isActive = true
 
+        let headerSpacer = NSView()
+
+        let headerRow = NSStackView(views: [titleLabel, headerSpacer, datePicker])
+        headerRow.translatesAutoresizingMaskIntoConstraints = false
+        headerRow.orientation = .horizontal
+        headerRow.spacing = 8
+        headerRow.alignment = .centerY
+        container.addSubview(headerRow)
+
+        let todayButton = NSButton(title: "今天", target: self, action: #selector(goToToday))
+        todayButton.bezelStyle = .rounded
+        todayButton.widthAnchor.constraint(equalToConstant: 60).isActive = true
+
+        let controlsSpacer = NSView()
+
+        let prevButton = NSButton(title: "◀", target: self, action: #selector(previousDay))
+        prevButton.bezelStyle = .rounded
+        prevButton.font = NSFont.systemFont(ofSize: 15, weight: .bold)
+        prevButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
+
         let nextButton = NSButton(title: "▶", target: self, action: #selector(nextDay))
         nextButton.bezelStyle = .rounded
         nextButton.font = NSFont.systemFont(ofSize: 15, weight: .bold)
         nextButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
 
-        let todayButton = NSButton(title: "今天", target: self, action: #selector(goToToday))
-        todayButton.bezelStyle = .rounded
-        todayButton.widthAnchor.constraint(equalToConstant: 50).isActive = true
+        let clearButton = NSButton(title: "清除全部", target: self, action: #selector(clearAllData(_:)))
+        clearButton.bezelStyle = .rounded
+        clearButton.widthAnchor.constraint(equalToConstant: 80).isActive = true
 
-        let spacer = NSView() // 弹簧占位
-
-        let refreshButton = NSButton(title: "刷新", target: self, action: #selector(refreshStatistics))
-        refreshButton.bezelStyle = .rounded
-
-        toolbar.addArrangedSubview(prevButton)
-        toolbar.addArrangedSubview(datePicker)
-        toolbar.addArrangedSubview(nextButton)
-        toolbar.addArrangedSubview(todayButton)
-        toolbar.addArrangedSubview(spacer)
-        toolbar.addArrangedSubview(refreshButton)
-
-        // --- 总计标签 ---
-        totalLabel = NSTextField(labelWithString: "总计: --")
-        totalLabel.translatesAutoresizingMaskIntoConstraints = false
-        totalLabel.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
-        container.addSubview(totalLabel)
+        let controlRow = NSStackView(views: [todayButton, controlsSpacer, prevButton, nextButton, clearButton])
+        controlRow.translatesAutoresizingMaskIntoConstraints = false
+        controlRow.orientation = .horizontal
+        controlRow.spacing = 8
+        controlRow.alignment = .centerY
+        container.addSubview(controlRow)
 
         let separator1 = NSBox()
         separator1.translatesAutoresizingMaskIntoConstraints = false
         separator1.boxType = .separator
         container.addSubview(separator1)
 
+        viewModeSegment = NSSegmentedControl(
+            labels: ["📊 柱状图", "🎱 重力球"],
+            trackingMode: .selectOne,
+            target: self,
+            action: #selector(viewModeChanged(_:))
+        )
+        viewModeSegment.translatesAutoresizingMaskIntoConstraints = false
+        viewModeSegment.selectedSegment = 0
+        container.addSubview(viewModeSegment)
+
+        let chartContainer = NSView()
+        chartContainer.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(chartContainer)
+
         // --- 图表区域 ---
         chartView = BarChartView()
         chartView.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(chartView)
+        chartContainer.addSubview(chartView)
+
+        gravityBallView = GravityBallView()
+        gravityBallView.translatesAutoresizingMaskIntoConstraints = false
+        gravityBallView.isHidden = true
+        chartContainer.addSubview(gravityBallView)
 
         let separator2 = NSBox()
         separator2.translatesAutoresizingMaskIntoConstraints = false
         separator2.boxType = .separator
         container.addSubview(separator2)
+
+        // --- 总计标签 ---
+        totalLabel = NSTextField(labelWithString: "总计: --")
+        totalLabel.translatesAutoresizingMaskIntoConstraints = false
+        totalLabel.font = NSFont.systemFont(ofSize: 14, weight: .medium)
+        container.addSubview(totalLabel)
 
         // --- 列表标题 ---
         let listTitle = NSTextField(labelWithString: "📋 详细列表")
@@ -182,7 +217,7 @@ class ViewController: NSViewController, NSTabViewDelegate {
         listStackView = NSStackView()
         listStackView.orientation = .vertical
         listStackView.spacing = 6
-        listStackView.alignment = .leading // 左对齐，配合宽度约束实现自适应
+        listStackView.alignment = .leading
 
         let documentView = FlippedView()
         documentView.translatesAutoresizingMaskIntoConstraints = false
@@ -195,7 +230,15 @@ class ViewController: NSViewController, NSTabViewDelegate {
             listStackView.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 0),
             listStackView.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: 0),
             listStackView.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: 0),
-            // 不要约束 bottom，高度由 stackview 内容决定
+            chartView.topAnchor.constraint(equalTo: chartContainer.topAnchor),
+            chartView.leadingAnchor.constraint(equalTo: chartContainer.leadingAnchor),
+            chartView.trailingAnchor.constraint(equalTo: chartContainer.trailingAnchor),
+            chartView.bottomAnchor.constraint(equalTo: chartContainer.bottomAnchor),
+
+            gravityBallView.topAnchor.constraint(equalTo: chartContainer.topAnchor),
+            gravityBallView.leadingAnchor.constraint(equalTo: chartContainer.leadingAnchor),
+            gravityBallView.trailingAnchor.constraint(equalTo: chartContainer.trailingAnchor),
+            gravityBallView.bottomAnchor.constraint(equalTo: chartContainer.bottomAnchor),
         ])
 
         listScrollView.documentView = documentView
@@ -207,37 +250,41 @@ class ViewController: NSViewController, NSTabViewDelegate {
 
         // --- 整体布局约束 ---
         NSLayoutConstraint.activate([
-            // Toolbar: 顶部，左右贴边
-            toolbar.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
-            toolbar.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            toolbar.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            toolbar.heightAnchor.constraint(equalToConstant: 30),
+            headerRow.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
+            headerRow.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            headerRow.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
 
-            // 总计标签: Toolbar 下方
-            totalLabel.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 12),
-            totalLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
-            totalLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            controlRow.topAnchor.constraint(equalTo: headerRow.bottomAnchor, constant: 8),
+            controlRow.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            controlRow.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
 
             // 分隔线1
-            separator1.topAnchor.constraint(equalTo: totalLabel.bottomAnchor, constant: 8),
+            separator1.topAnchor.constraint(equalTo: controlRow.bottomAnchor, constant: 10),
             separator1.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
             separator1.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
             separator1.heightAnchor.constraint(equalToConstant: 1),
 
-            // 图表: 分隔线1 下方，固定高度
-            chartView.topAnchor.constraint(equalTo: separator1.bottomAnchor, constant: 12),
-            chartView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            chartView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            chartView.heightAnchor.constraint(equalToConstant: 130), // 固定高度，避免被压缩
+            viewModeSegment.topAnchor.constraint(equalTo: separator1.bottomAnchor, constant: 10),
+            viewModeSegment.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+
+            // 图表: 模式切换下方，固定高度
+            chartContainer.topAnchor.constraint(equalTo: viewModeSegment.bottomAnchor, constant: 10),
+            chartContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            chartContainer.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            chartContainer.heightAnchor.constraint(equalToConstant: 140),
 
             // 分隔线2
-            separator2.topAnchor.constraint(equalTo: chartView.bottomAnchor, constant: 12),
+            separator2.topAnchor.constraint(equalTo: chartContainer.bottomAnchor, constant: 10),
             separator2.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
             separator2.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
             separator2.heightAnchor.constraint(equalToConstant: 1),
 
+            totalLabel.topAnchor.constraint(equalTo: separator2.bottomAnchor, constant: 10),
+            totalLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
+            totalLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+
             // 列表标题
-            listTitle.topAnchor.constraint(equalTo: separator2.bottomAnchor, constant: 12),
+            listTitle.topAnchor.constraint(equalTo: totalLabel.bottomAnchor, constant: 8),
             listTitle.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
 
             // ScrollView: 列表标题下方，填满剩余空间至底部
@@ -356,7 +403,7 @@ class ViewController: NSViewController, NSTabViewDelegate {
 
     @objc private func refreshStatistics() {
         // 确保 UI 元素已加载
-        guard chartView != nil else { return }
+        guard chartView != nil, gravityBallView != nil else { return }
 
         let stats = HideStatisticsManager.shared.getStatsForDate(selectedDate)
 
@@ -368,6 +415,7 @@ class ViewController: NSViewController, NSTabViewDelegate {
 
         // 2. 更新图表
         chartView.data = stats
+        gravityBallView.data = stats
 
         // 3. 更新列表
         listStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -396,7 +444,7 @@ class ViewController: NSViewController, NSTabViewDelegate {
         } else {
             let maxCount = stats.first?.count ?? 1
             for stat in stats {
-                let item = MainStatsItemView()
+                let item = StatsListItemView()
                 item.translatesAutoresizingMaskIntoConstraints = false
                 item.stat = stat
                 item.maxCount = maxCount
@@ -422,96 +470,37 @@ class ViewController: NSViewController, NSTabViewDelegate {
             // (已经在 setupUI 中大致做了，确切地说是 StackView.width == DocumentView.width)
         }
     }
-}
 
-// MARK: - MainStatsItemView
+    @objc private func clearAllData(_: Any?) {
+        let alert = NSAlert()
+        alert.messageText = "确定清除全部统计数据？"
+        alert.informativeText = "此操作不可撤销。"
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "清除")
+        alert.addButton(withTitle: "取消")
 
-final class MainStatsItemView: NSView {
-    var stat: DailyAppStats? { didSet { updateContent() }}
-    var maxCount: Int = 1 { didSet { updateProgress() }}
-
-    private let iconView = NSImageView()
-    private let nameLabel = NSTextField(labelWithString: "")
-    private let countLabel = NSTextField(labelWithString: "")
-    private let progressBar = NSView()
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setup()
+        if alert.runModal() == .alertFirstButtonReturn {
+            HideStatisticsManager.shared.clearAllRecords()
+            refreshStatistics()
+        }
     }
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        setup()
+    @objc private func viewModeChanged(_ sender: NSSegmentedControl) {
+        updateViewMode(selectedSegment: sender.selectedSegment)
     }
 
-    private func setup() {
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.borderWidth = 1
-        layer?.borderColor = NSColor.separatorColor.cgColor
+    private func updateViewMode(selectedSegment: Int? = nil) {
+        let segment = selectedSegment ?? viewModeSegment.selectedSegment
+        let isGravityMode = segment == 1
 
-        // 进度条背景 (在最底层)
-        progressBar.wantsLayer = true
-        progressBar.layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.15).cgColor
-        progressBar.layer?.cornerRadius = 6
-        addSubview(progressBar)
+        chartView.isHidden = isGravityMode
+        gravityBallView.isHidden = !isGravityMode
 
-        // 图标
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-        iconView.imageScaling = .scaleProportionallyUpOrDown
-        addSubview(iconView)
-
-        // 名称
-        nameLabel.translatesAutoresizingMaskIntoConstraints = false
-        nameLabel.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        nameLabel.lineBreakMode = .byTruncatingTail
-        addSubview(nameLabel)
-
-        // 计数
-        countLabel.translatesAutoresizingMaskIntoConstraints = false
-        countLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)
-        countLabel.textColor = .systemBlue
-        countLabel.alignment = .right
-        addSubview(countLabel)
-
-        // 布局 (Frame 布局在这里比较方便做进度条动画，或者用 AutoLayout 但进度条宽度动态变化)
-        // 这里为了简单和性能，使用 Auto Layout 布局固定元素，进度条用 Frame 更新
-
-        NSLayoutConstraint.activate([
-            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 28),
-            iconView.heightAnchor.constraint(equalToConstant: 28),
-
-            countLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            countLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            countLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 40),
-
-            nameLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 10),
-            nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nameLabel.trailingAnchor.constraint(equalTo: countLabel.leadingAnchor, constant: -10),
-        ])
-    }
-
-    override func layout() {
-        super.layout()
-        updateProgress()
-    }
-
-    private func updateProgress() {
-        guard let stat = stat, maxCount > 0 else { return }
-        let ratio = CGFloat(stat.count) / CGFloat(maxCount)
-        let w = bounds.width * ratio
-        progressBar.frame = NSRect(x: 0, y: 0, width: w, height: bounds.height)
-    }
-
-    private func updateContent() {
-        guard let stat = stat else { return }
-        iconView.image = stat.appIcon
-        nameLabel.stringValue = stat.appName
-        countLabel.stringValue = "\(stat.count)"
-        updateProgress()
+        if isGravityMode {
+            gravityBallView.startSimulation()
+        } else {
+            gravityBallView.stopSimulation()
+        }
     }
 }
 

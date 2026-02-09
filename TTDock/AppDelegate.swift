@@ -79,7 +79,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
         // 设置
         menu.addItem(NSMenuItem(title: "设置...", action: #selector(openPreferences(_:)), keyEquivalent: ","))
-        menu.addItem(NSMenuItem(title: "统计", action: #selector(openStatistics(_:)), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "权限设置...", action: #selector(openPermissionsGuide(_:)), keyEquivalent: ""))
 
         menu.addItem(NSMenuItem.separator())
@@ -119,10 +118,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
     @objc private func openPreferences(_: Any?) {
         PreferencesWindowController.showPreferences()
-    }
-
-    @objc private func openStatistics(_: Any?) {
-        StatisticsWindowController.showStatistics()
     }
 
     @objc private func openPermissionsGuide(_: Any?) {
