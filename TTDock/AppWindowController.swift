@@ -48,7 +48,7 @@ final class AppWindowController {
     /// 无动效隐藏
     private func hideAppWithoutAnimation(_ app: NSRunningApplication) -> Bool {
         let result = app.hide()
-        print("📍 hideApp (无动效): \(app.localizedName ?? "unknown") → \(result ? "成功" : "失败")")
+        print("📍 hideApp (无动效): \(app.localizedName ?? "unknown") → 已请求隐藏 (返回值=\(result))")
         return result
     }
     
@@ -57,7 +57,7 @@ final class AppWindowController {
         // NSRunningApplication.hide() 使用系统默认动效
         // 可以通过 AppleScript 或 Accessibility API 实现自定义动效
         let result = app.hide()
-        print("📍 hideApp (有动效): \(app.localizedName ?? "unknown") → \(result ? "成功" : "失败")")
+        print("📍 hideApp (有动效): \(app.localizedName ?? "unknown") → 已请求隐藏 (返回值=\(result))")
         return result
     }
     

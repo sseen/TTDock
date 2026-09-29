@@ -199,7 +199,7 @@ DMG_SIZE=$(stat -f%z "$DMG_PATH")
 log_info "步骤 6/8: Sparkle 签名..."
 
 # 查找 sign_update 工具（优先 artifacts 目录）
-SIGN_TOOL=$(find ~/Library/Developer/Xcode/DerivedData -path "*/artifacts/*/bin/sign_update" -type f 2>/dev/null | head -1 || true)
+SIGN_TOOL=$(find "$BUILD_DIR" ~/Library/Developer/Xcode/DerivedData -path "*/artifacts/*/bin/sign_update" -type f 2>/dev/null | head -1 || true)
 
 SIGNATURE=""
 if [ -z "$SIGN_TOOL" ] || [ ! -x "$SIGN_TOOL" ]; then

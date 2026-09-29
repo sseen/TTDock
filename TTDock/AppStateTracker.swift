@@ -138,14 +138,7 @@ final class AppStateTracker {
             // 延迟隐藏：等待 macOS 完成 Dock 点击的激活处理
             // 否则 hide() 会失败，因为系统正在激活该应用
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                let result = self?.windowController.hideApp(app) ?? false
-                if !result {
-                    print("   ⚠️ 隐藏失败，重试...")
-                    // 如果失败，再等一下重试
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        _ = self?.windowController.hideApp(app)
-                    }
-                }
+                self?.hideAndVerify(app, attemptsLeft: 3)
             }
 
         case .activate:
@@ -157,6 +150,24 @@ final class AppStateTracker {
         }
 
         print("")
+    }
+
+    /// 隐藏应用并以 isHidden 实际状态校验，未生效则重试
+    /// macOS 27 起 NSRunningApplication.hide() 无论成功与否都返回 false，不能依赖返回值
+    private func hideAndVerify(_ app: NSRunningApplication, attemptsLeft: Int) {
+        windowController.hideApp(app)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            if app.isHidden || app.isTerminated {
+                return
+            }
+            guard attemptsLeft > 1 else {
+                print("   ⚠️ 隐藏失败: \(app.localizedName ?? "unknown")")
+                return
+            }
+            print("   ⚠️ 隐藏未生效，重试...")
+            self?.hideAndVerify(app, attemptsLeft: attemptsLeft - 1)
+        }
     }
 
     /// 通过 bundle ID 执行应用切换
