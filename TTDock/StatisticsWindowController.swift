@@ -100,18 +100,20 @@ final class BarChartView: NSView {
 // MARK: - 统计列表项视图
 
 final class StatsListItemView: NSView {
-    private let backgroundBox = NSBox()
+    private let cardView = NSView()
     private let iconView = NSImageView()
     private let nameLabel = NSTextField(labelWithString: "")
     private let countLabel = NSTextField(labelWithString: "")
-    private let barView = NSView()
+    private let trackView = NSView()
+    private let fillView = NSView()
+    private var tint: NSColor = .controlAccentColor
 
     var stat: DailyAppStats? {
         didSet { updateUI() }
     }
 
     var maxCount: Int = 1 {
-        didSet { updateBarWidth() }
+        didSet { needsLayout = true }
     }
 
     override init(frame frameRect: NSRect) {
@@ -125,19 +127,10 @@ final class StatsListItemView: NSView {
     }
 
     private func setupUI() {
-        wantsLayer = true
-
-        // 进度条背景 - 放在最底层
-        barView.wantsLayer = true
-        addSubview(barView)
-
-        // 背景边框
-        backgroundBox.boxType = .custom
-        backgroundBox.fillColor = .clear
-        backgroundBox.borderColor = NSColor.separatorColor
-        backgroundBox.borderWidth = 0.5
-        backgroundBox.cornerRadius = 8
-        addSubview(backgroundBox)
+        for v in [cardView, trackView, fillView] {
+            v.wantsLayer = true
+        }
+        addSubview(cardView)
 
         iconView.imageScaling = .scaleProportionallyUpOrDown
         addSubview(iconView)
@@ -145,50 +138,71 @@ final class StatsListItemView: NSView {
         nameLabel.font = NSFont.systemFont(ofSize: 13, weight: .medium)
         nameLabel.textColor = .labelColor
         nameLabel.lineBreakMode = .byTruncatingTail
-        nameLabel.backgroundColor = .clear
-        nameLabel.drawsBackground = false
         addSubview(nameLabel)
 
-        countLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)
-        countLabel.textColor = .systemBlue
+        countLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .semibold)
+        countLabel.textColor = .labelColor
         countLabel.alignment = .right
-        countLabel.backgroundColor = .clear
-        countLabel.drawsBackground = false
         addSubview(countLabel)
+
+        addSubview(trackView)
+        addSubview(fillView)
     }
 
-    override func updateLayer() {
-        super.updateLayer()
-        // 在这里设置 layer 属性，确保 layer 已创建
-        barView.layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(0.2).cgColor
-        barView.layer?.cornerRadius = 6
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColors()
     }
 
     override func layout() {
         super.layout()
 
-        backgroundBox.frame = bounds.insetBy(dx: 0, dy: 1)
+        let w = bounds.width
+        let h = bounds.height
+        cardView.frame = bounds
 
-        let iconSize: CGFloat = 28
-        iconView.frame = NSRect(x: 12, y: (bounds.height - iconSize) / 2, width: iconSize, height: iconSize)
+        let iconSize: CGFloat = 32
+        iconView.frame = NSRect(x: 12, y: (h - iconSize) / 2, width: iconSize, height: iconSize)
 
-        let countWidth: CGFloat = 55
-        countLabel.frame = NSRect(x: bounds.width - countWidth - 12, y: (bounds.height - 20) / 2, width: countWidth, height: 20)
+        let countWidth: CGFloat = 64
+        countLabel.frame = NSRect(x: w - countWidth - 14, y: (h - 20) / 2, width: countWidth, height: 20)
 
-        let nameX = iconView.frame.maxX + 10
-        nameLabel.frame = NSRect(x: nameX, y: (bounds.height - 20) / 2, width: countLabel.frame.minX - nameX - 8, height: 20)
+        // 名称 + 进度条 作为一组垂直居中
+        let contentX = iconView.frame.maxX + 12
+        let contentW = max(countLabel.frame.minX - contentX - 12, 0)
+        let barH: CGFloat = 5
+        let gap: CGFloat = 6
+        let nameH: CGFloat = 18
+        let bottom = (h - (nameH + gap + barH)) / 2
+        trackView.frame = NSRect(x: contentX, y: bottom, width: contentW, height: barH)
+        nameLabel.frame = NSRect(x: contentX, y: bottom + barH + gap, width: contentW, height: nameH)
 
-        updateBarWidth()
+        var fillW: CGFloat = 0
+        if let stat = stat, maxCount > 0 {
+            let ratio = CGFloat(stat.count) / CGFloat(maxCount)
+            fillW = min(contentW, max(contentW * ratio, 6))
+        }
+        fillView.frame = NSRect(x: contentX, y: bottom, width: fillW, height: barH)
+
+        applyColors()
     }
 
-    private func updateBarWidth() {
-        guard let stat = stat, maxCount > 0, bounds.width > 0 else {
-            barView.frame = .zero
-            return
+    private func applyColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            cardView.layer?.backgroundColor = NSColor.quaternarySystemFill.cgColor
+            cardView.layer?.cornerRadius = 12
+            trackView.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
+            trackView.layer?.cornerRadius = 2.5
+            fillView.layer?.backgroundColor = tint.cgColor
+            fillView.layer?.cornerRadius = 2.5
         }
-        let ratio = CGFloat(stat.count) / CGFloat(maxCount)
-        let barWidth = max((bounds.width) * ratio, 20)
-        barView.frame = NSRect(x: 0, y: 1, width: barWidth, height: bounds.height - 2)
+    }
+
+    /// 取图标主色作为进度条颜色；过白/过黑时退回系统强调色，保证可见
+    private static func barTint(for icon: NSImage?) -> NSColor {
+        guard let color = icon?.averageColor()?.usingColorSpace(.sRGB) else { return .controlAccentColor }
+        let b = color.brightnessComponent
+        return (b > 0.92 || b < 0.08) ? .controlAccentColor : color
     }
 
     private func updateUI() {
@@ -196,8 +210,8 @@ final class StatsListItemView: NSView {
         iconView.image = stat.appIcon
         nameLabel.stringValue = stat.appName
         countLabel.stringValue = "\(stat.count) 次"
-        updateBarWidth()
-        needsDisplay = true
+        tint = Self.barTint(for: stat.appIcon)
+        needsLayout = true
     }
 }
 

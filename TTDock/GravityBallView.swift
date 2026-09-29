@@ -67,6 +67,7 @@ final class GravityBallView: NSView {
     private var lastUpdateTime: CFTimeInterval = 0
     private var lastWindowOrigin: CGPoint = .zero
     private var isSimulating = false
+    private var simulationTimer: Timer?
 
     // 窗口移动检测
     private var windowMoveObserver: Any?
@@ -99,7 +100,7 @@ final class GravityBallView: NSView {
 
     private func setup() {
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = 16
         layer?.masksToBounds = true
     }
 
@@ -132,11 +133,6 @@ final class GravityBallView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-
-        // 绘制背景
-        NSColor.windowBackgroundColor.withAlphaComponent(0.3).setFill()
-        let bgPath = NSBezierPath(roundedRect: bounds, xRadius: 8, yRadius: 8)
-        bgPath.fill()
 
         guard !balls.isEmpty else {
             drawEmptyState()
@@ -242,7 +238,8 @@ final class GravityBallView: NSView {
         lastUpdateTime = CACurrentMediaTime()
 
         // 使用 Timer 代替 CVDisplayLink，更简单可靠
-        Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+        simulationTimer?.invalidate()
+        simulationTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self = self, self.isSimulating else {
                 timer.invalidate()
                 return
@@ -253,6 +250,8 @@ final class GravityBallView: NSView {
 
     func stopSimulation() {
         isSimulating = false
+        simulationTimer?.invalidate()
+        simulationTimer = nil
     }
 
     private func updatePhysics() {

@@ -3,36 +3,35 @@
 //  TTDock
 //
 //  Created by x0s1n on 2025/12/08.
-//  主窗口 - 显示统计和关于页面
+//  主窗口 - 隐藏统计（重力球 + 应用排行）
 //
 
 import Cocoa
 
-class ViewController: NSViewController, NSTabViewDelegate {
+class ViewController: NSViewController {
     // MARK: - UI 组件
 
-    private var tabView: NSTabView!
-
-    // 统计相关组件
-    private var datePicker: NSDatePicker!
-    private var chartView: BarChartView!
-    private var gravityBallView: GravityBallView!
-    private var viewModeSegment: NSSegmentedControl!
+    private var dateCaptionLabel: NSTextField!
     private var totalLabel: NSTextField!
+    private var prevButton: NSButton!
+    private var nextButton: NSButton!
+    private var dateButton: NSButton!
+    private var gravityBallView: GravityBallView!
     private var listStackView: NSStackView!
     private var listScrollView: NSScrollView!
+    private var datePopover: NSPopover?
 
     // 状态
     private var selectedDate: Date = .init()
 
+    private static let sideMargin: CGFloat = 20
+
     // MARK: - Lifecycle
 
     override func loadView() {
-        // 创建主视图
         view = NSView()
         view.wantsLayer = true
-        // 设置默认大小
-        view.frame = NSRect(x: 0, y: 0, width: 480, height: 450)
+        view.frame = NSRect(x: 0, y: 0, width: 500, height: 640)
     }
 
     override func viewDidLoad() {
@@ -42,324 +41,264 @@ class ViewController: NSViewController, NSTabViewDelegate {
 
     override func viewWillAppear() {
         super.viewWillAppear()
+        configureWindowChrome()
         refreshStatistics()
-        updateViewMode()
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        gravityBallView?.startSimulation()
     }
 
     override func viewDidDisappear() {
         super.viewDidDisappear()
         gravityBallView?.stopSimulation()
+        datePopover?.close()
+    }
+
+    /// 透明标题栏 + 内容延伸到标题栏下方，整个背景可拖动窗口
+    private func configureWindowChrome() {
+        guard let window = view.window else { return }
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.styleMask.insert(.fullSizeContentView)
+        window.isMovableByWindowBackground = true
     }
 
     // MARK: - Setup UI
 
     private func setupUI() {
-        // 1. 创建 TabView
-        tabView = NSTabView()
-        tabView.translatesAutoresizingMaskIntoConstraints = false
-        tabView.tabViewType = .topTabsBezelBorder
-        view.addSubview(tabView)
+        let margin = Self.sideMargin
 
-        // TabView 约束：填满整个 ViewController，留出边距
-        NSLayoutConstraint.activate([
-            tabView.topAnchor.constraint(equalTo: view.topAnchor, constant: 10),
-            tabView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
-            tabView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
-            tabView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
-        ])
+        // 窗口最小尺寸
+        view.widthAnchor.constraint(greaterThanOrEqualToConstant: 440).isActive = true
+        view.heightAnchor.constraint(greaterThanOrEqualToConstant: 560).isActive = true
 
-        // 2. 添加统计页面
-        let statsItem = NSTabViewItem(identifier: "statistics")
-        statsItem.label = "📊 统计"
-        let statsView = createStatisticsView()
-        statsItem.view = statsView
-        tabView.addTabViewItem(statsItem)
+        // --- 顶部：日期 + 大数字 ---
+        dateCaptionLabel = NSTextField(labelWithString: "")
+        dateCaptionLabel.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        dateCaptionLabel.textColor = .secondaryLabelColor
 
-        // 3. 添加关于页面
-        let aboutItem = NSTabViewItem(identifier: "about")
-        aboutItem.label = "ℹ️ 关于"
-        let aboutView = createAboutView()
-        aboutItem.view = aboutView
-        tabView.addTabViewItem(aboutItem)
+        totalLabel = NSTextField(labelWithString: "0")
+        totalLabel.font = Self.roundedFont(size: 48, weight: .bold)
+        totalLabel.textColor = .labelColor
 
-        // 默认选中
-        tabView.selectTabViewItem(at: 0)
+        let unitLabel = NSTextField(labelWithString: "次隐藏")
+        unitLabel.font = NSFont.systemFont(ofSize: 15, weight: .medium)
+        unitLabel.textColor = .secondaryLabelColor
 
-        // 设置代理以监听切换
-        tabView.delegate = self
-    }
+        let totalRow = NSStackView(views: [totalLabel, unitLabel])
+        totalRow.orientation = .horizontal
+        totalRow.alignment = .lastBaseline
+        totalRow.spacing = 6
 
-    // MARK: - NSTabViewDelegate
+        let titleStack = NSStackView(views: [dateCaptionLabel, totalRow])
+        titleStack.translatesAutoresizingMaskIntoConstraints = false
+        titleStack.orientation = .vertical
+        titleStack.alignment = .leading
+        titleStack.spacing = 0
+        view.addSubview(titleStack)
 
-    @objc func tabView(_: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-        // 切换 Tab 时强制触发一次布局刷新，解决内容“不可见”或“偏移”问题
-        view.window?.layoutIfNeeded()
-        tabViewItem?.view?.layoutSubtreeIfNeeded()
+        // --- 顶部右侧：日期导航 ---
+        prevButton = makeSymbolButton("chevron.left", tooltip: "前一天", action: #selector(previousDay))
+        nextButton = makeSymbolButton("chevron.right", tooltip: "后一天", action: #selector(nextDay))
+        let infoButton = makeSymbolButton("info.circle", tooltip: "关于 TTDock", action: #selector(showAbout(_:)))
 
-        if tabViewItem?.identifier as? String == "statistics" {
-            refreshStatistics()
-            updateViewMode()
-        } else {
-            gravityBallView?.stopSimulation()
-        }
-    }
+        dateButton = NSButton(title: "", target: self, action: #selector(showDatePicker(_:)))
+        dateButton.image = NSImage(systemSymbolName: "calendar", accessibilityDescription: "选择日期")
+        dateButton.imagePosition = .imageLeading
+        dateButton.bezelStyle = .rounded
+        dateButton.controlSize = .regular
 
-    // MARK: - Statistics View Construction
+        let navStack = NSStackView(views: [prevButton, dateButton, nextButton, infoButton])
+        navStack.translatesAutoresizingMaskIntoConstraints = false
+        navStack.orientation = .horizontal
+        navStack.alignment = .centerY
+        navStack.spacing = 4
+        navStack.setCustomSpacing(14, after: nextButton)
+        view.addSubview(navStack)
 
-    private func createStatisticsView() -> NSView {
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
-
-        let titleLabel = NSTextField(labelWithString: "📊 隐藏统计")
-        titleLabel.font = NSFont.systemFont(ofSize: 18, weight: .semibold)
-
-        datePicker = NSDatePicker()
-        datePicker.datePickerStyle = .textFieldAndStepper
-        datePicker.datePickerElements = .yearMonthDay
-        datePicker.presentsCalendarOverlay = true
-        datePicker.datePickerMode = .single
-        datePicker.dateValue = selectedDate
-        datePicker.maxDate = Date()
-        datePicker.target = self
-        datePicker.action = #selector(dateChanged)
-        datePicker.widthAnchor.constraint(equalToConstant: 130).isActive = true
-
-        let headerSpacer = NSView()
-
-        let headerRow = NSStackView(views: [titleLabel, headerSpacer, datePicker])
-        headerRow.translatesAutoresizingMaskIntoConstraints = false
-        headerRow.orientation = .horizontal
-        headerRow.spacing = 8
-        headerRow.alignment = .centerY
-        container.addSubview(headerRow)
-
-        let todayButton = NSButton(title: "今天", target: self, action: #selector(goToToday))
-        todayButton.bezelStyle = .rounded
-        todayButton.widthAnchor.constraint(equalToConstant: 60).isActive = true
-
-        let controlsSpacer = NSView()
-
-        let prevButton = NSButton(title: "◀", target: self, action: #selector(previousDay))
-        prevButton.bezelStyle = .rounded
-        prevButton.font = NSFont.systemFont(ofSize: 15, weight: .bold)
-        prevButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
-
-        let nextButton = NSButton(title: "▶", target: self, action: #selector(nextDay))
-        nextButton.bezelStyle = .rounded
-        nextButton.font = NSFont.systemFont(ofSize: 15, weight: .bold)
-        nextButton.widthAnchor.constraint(equalToConstant: 32).isActive = true
-
-        let clearButton = NSButton(title: "清除全部", target: self, action: #selector(clearAllData(_:)))
-        clearButton.bezelStyle = .rounded
-        clearButton.widthAnchor.constraint(equalToConstant: 80).isActive = true
-
-        let controlRow = NSStackView(views: [todayButton, controlsSpacer, prevButton, nextButton, clearButton])
-        controlRow.translatesAutoresizingMaskIntoConstraints = false
-        controlRow.orientation = .horizontal
-        controlRow.spacing = 8
-        controlRow.alignment = .centerY
-        container.addSubview(controlRow)
-
-        let separator1 = NSBox()
-        separator1.translatesAutoresizingMaskIntoConstraints = false
-        separator1.boxType = .separator
-        container.addSubview(separator1)
-
-        viewModeSegment = NSSegmentedControl(
-            labels: ["📊 柱状图", "🎱 重力球"],
-            trackingMode: .selectOne,
-            target: self,
-            action: #selector(viewModeChanged(_:))
-        )
-        viewModeSegment.translatesAutoresizingMaskIntoConstraints = false
-        viewModeSegment.selectedSegment = 0
-        container.addSubview(viewModeSegment)
-
-        let chartContainer = NSView()
-        chartContainer.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(chartContainer)
-
-        // --- 图表区域 ---
-        chartView = BarChartView()
-        chartView.translatesAutoresizingMaskIntoConstraints = false
-        chartContainer.addSubview(chartView)
+        // --- 重力球卡片 ---
+        let card = CardView()
+        card.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(card)
 
         gravityBallView = GravityBallView()
         gravityBallView.translatesAutoresizingMaskIntoConstraints = false
-        gravityBallView.isHidden = true
-        chartContainer.addSubview(gravityBallView)
+        gravityBallView.layer?.masksToBounds = false // 由卡片统一裁剪，避免球体边缘被切平
+        card.addSubview(gravityBallView)
 
-        let separator2 = NSBox()
-        separator2.translatesAutoresizingMaskIntoConstraints = false
-        separator2.boxType = .separator
-        container.addSubview(separator2)
+        // --- 排行标题行 ---
+        let rankTitle = NSTextField(labelWithString: "应用排行")
+        rankTitle.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        rankTitle.textColor = .secondaryLabelColor
 
-        // --- 总计标签 ---
-        totalLabel = NSTextField(labelWithString: "总计: --")
-        totalLabel.translatesAutoresizingMaskIntoConstraints = false
-        totalLabel.font = NSFont.systemFont(ofSize: 14, weight: .medium)
-        container.addSubview(totalLabel)
+        let clearButton = NSButton(title: "清除全部", target: self, action: #selector(clearAllData(_:)))
+        clearButton.isBordered = false
+        clearButton.font = NSFont.systemFont(ofSize: 12)
+        clearButton.contentTintColor = .tertiaryLabelColor
+        clearButton.toolTip = "清除全部统计数据"
 
-        // --- 列表标题 ---
-        let listTitle = NSTextField(labelWithString: "📋 详细列表")
-        listTitle.translatesAutoresizingMaskIntoConstraints = false
-        listTitle.font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        listTitle.textColor = .secondaryLabelColor
-        container.addSubview(listTitle)
+        let rankSpacer = NSView()
+        let rankRow = NSStackView(views: [rankTitle, rankSpacer, clearButton])
+        rankRow.translatesAutoresizingMaskIntoConstraints = false
+        rankRow.orientation = .horizontal
+        rankRow.alignment = .centerY
+        view.addSubview(rankRow)
 
-        // --- 列表区域 (ScrollView) ---
+        // --- 列表 ---
         listScrollView = NSScrollView()
         listScrollView.translatesAutoresizingMaskIntoConstraints = false
         listScrollView.hasVerticalScroller = true
+        listScrollView.autohidesScrollers = true
+        listScrollView.scrollerStyle = .overlay
         listScrollView.borderType = .noBorder
         listScrollView.drawsBackground = false
 
         listStackView = NSStackView()
+        listStackView.translatesAutoresizingMaskIntoConstraints = false
         listStackView.orientation = .vertical
-        listStackView.spacing = 6
+        listStackView.spacing = 8
         listStackView.alignment = .leading
 
         let documentView = FlippedView()
         documentView.translatesAutoresizingMaskIntoConstraints = false
         documentView.addSubview(listStackView)
-        listStackView.translatesAutoresizingMaskIntoConstraints = false
-
-        // StackView 在 DocumentView 中的约束：
-        // 顶部固定，左右尽可能贴边，底部由内容撑开
-        NSLayoutConstraint.activate([
-            listStackView.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 0),
-            listStackView.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: 0),
-            listStackView.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: 0),
-            chartView.topAnchor.constraint(equalTo: chartContainer.topAnchor),
-            chartView.leadingAnchor.constraint(equalTo: chartContainer.leadingAnchor),
-            chartView.trailingAnchor.constraint(equalTo: chartContainer.trailingAnchor),
-            chartView.bottomAnchor.constraint(equalTo: chartContainer.bottomAnchor),
-
-            gravityBallView.topAnchor.constraint(equalTo: chartContainer.topAnchor),
-            gravityBallView.leadingAnchor.constraint(equalTo: chartContainer.leadingAnchor),
-            gravityBallView.trailingAnchor.constraint(equalTo: chartContainer.trailingAnchor),
-            gravityBallView.bottomAnchor.constraint(equalTo: chartContainer.bottomAnchor),
-        ])
-
         listScrollView.documentView = documentView
+        view.addSubview(listScrollView)
 
-        // documentView 宽度跟随 ScrollView 的 clipView 宽度，实现自适应
-        documentView.widthAnchor.constraint(equalTo: listScrollView.contentView.widthAnchor).isActive = true
+        let clip = listScrollView.contentView
+        let safe = view.safeAreaLayoutGuide
 
-        container.addSubview(listScrollView)
-
-        // --- 整体布局约束 ---
         NSLayoutConstraint.activate([
-            headerRow.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
-            headerRow.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            headerRow.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            titleStack.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
+            titleStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
 
-            controlRow.topAnchor.constraint(equalTo: headerRow.bottomAnchor, constant: 8),
-            controlRow.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            controlRow.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            navStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
+            navStack.centerYAnchor.constraint(equalTo: titleStack.centerYAnchor),
+            navStack.leadingAnchor.constraint(greaterThanOrEqualTo: titleStack.trailingAnchor, constant: 12),
 
-            // 分隔线1
-            separator1.topAnchor.constraint(equalTo: controlRow.bottomAnchor, constant: 10),
-            separator1.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            separator1.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            separator1.heightAnchor.constraint(equalToConstant: 1),
+            card.topAnchor.constraint(equalTo: titleStack.bottomAnchor, constant: 16),
+            card.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
+            card.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
+            card.heightAnchor.constraint(equalToConstant: 230),
 
-            viewModeSegment.topAnchor.constraint(equalTo: separator1.bottomAnchor, constant: 10),
-            viewModeSegment.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            // 内缩 6pt，避免球体被卡片圆角裁切
+            gravityBallView.topAnchor.constraint(equalTo: card.topAnchor, constant: 6),
+            gravityBallView.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 6),
+            gravityBallView.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -6),
+            gravityBallView.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -6),
 
-            // 图表: 模式切换下方，固定高度
-            chartContainer.topAnchor.constraint(equalTo: viewModeSegment.bottomAnchor, constant: 10),
-            chartContainer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            chartContainer.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            chartContainer.heightAnchor.constraint(equalToConstant: 140),
+            rankRow.topAnchor.constraint(equalTo: card.bottomAnchor, constant: 22),
+            rankRow.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin + 2),
+            rankRow.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
 
-            // 分隔线2
-            separator2.topAnchor.constraint(equalTo: chartContainer.bottomAnchor, constant: 10),
-            separator2.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            separator2.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            separator2.heightAnchor.constraint(equalToConstant: 1),
+            listScrollView.topAnchor.constraint(equalTo: rankRow.bottomAnchor, constant: 8),
+            listScrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: margin),
+            listScrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -margin),
+            listScrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -margin),
 
-            totalLabel.topAnchor.constraint(equalTo: separator2.bottomAnchor, constant: 10),
-            totalLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
-            totalLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
+            // 文档视图：宽度跟随 clipView，高度由 stackView 撑开
+            documentView.topAnchor.constraint(equalTo: clip.topAnchor),
+            documentView.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            documentView.widthAnchor.constraint(equalTo: clip.widthAnchor),
 
-            // 列表标题
-            listTitle.topAnchor.constraint(equalTo: totalLabel.bottomAnchor, constant: 8),
-            listTitle.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 16),
-
-            // ScrollView: 列表标题下方，填满剩余空间至底部
-            listScrollView.topAnchor.constraint(equalTo: listTitle.bottomAnchor, constant: 8),
-            listScrollView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
-            listScrollView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
-            listScrollView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -12),
+            listStackView.topAnchor.constraint(equalTo: documentView.topAnchor),
+            listStackView.leadingAnchor.constraint(equalTo: documentView.leadingAnchor),
+            listStackView.trailingAnchor.constraint(equalTo: documentView.trailingAnchor),
+            listStackView.bottomAnchor.constraint(equalTo: documentView.bottomAnchor),
         ])
-
-        return container
     }
 
-    // MARK: - About View Construction
+    // MARK: - UI 工厂
+
+    private static func roundedFont(size: CGFloat, weight: NSFont.Weight) -> NSFont {
+        let base = NSFont.systemFont(ofSize: size, weight: weight)
+        if let descriptor = base.fontDescriptor.withDesign(.rounded),
+           let font = NSFont(descriptor: descriptor, size: size)
+        {
+            return font
+        }
+        return base
+    }
+
+    private func makeSymbolButton(_ symbol: String, tooltip: String, action: Selector) -> NSButton {
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: tooltip) ?? NSImage()
+        let button = NSButton(image: image, target: self, action: action)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.isBordered = false
+        button.focusRingType = .none
+        button.imageScaling = .scaleProportionallyDown
+        button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        button.contentTintColor = .secondaryLabelColor
+        button.toolTip = tooltip
+        button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        return button
+    }
+
+    // MARK: - 关于（弹层）
+
+    @objc private func showAbout(_ sender: NSButton) {
+        let content = NSViewController()
+        content.view = createAboutView()
+
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = content
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+    }
 
     private func createAboutView() -> NSView {
-        let container = NSView()
-        container.translatesAutoresizingMaskIntoConstraints = false
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 320))
 
         let stack = NSStackView()
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.orientation = .vertical
-        stack.spacing = 16
+        stack.spacing = 10
         stack.alignment = .centerX
         container.addSubview(stack)
 
-        // 居中约束 - 同时限制边界防止贯穿
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-            stack.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor, constant: -40),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: 20),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -20),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -20),
+            stack.widthAnchor.constraint(equalToConstant: 260),
         ])
 
-        // 图标
         let iconView = NSImageView()
         iconView.image = NSApp.applicationIconImage
         iconView.imageScaling = .scaleProportionallyUpOrDown
-        iconView.widthAnchor.constraint(equalToConstant: 80).isActive = true
-        iconView.heightAnchor.constraint(equalToConstant: 80).isActive = true
+        iconView.widthAnchor.constraint(equalToConstant: 72).isActive = true
+        iconView.heightAnchor.constraint(equalToConstant: 72).isActive = true
         stack.addArrangedSubview(iconView)
 
-        // 名称
         let appName = NSTextField(labelWithString: "TTDock")
-        appName.font = NSFont.systemFont(ofSize: 24, weight: .bold)
+        appName.font = NSFont.systemFont(ofSize: 22, weight: .bold)
         stack.addArrangedSubview(appName)
 
-        // 版本
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
         let versionLabel = NSTextField(labelWithString: "版本 \(version) (\(build))")
+        versionLabel.font = NSFont.systemFont(ofSize: 12)
         versionLabel.textColor = .secondaryLabelColor
         stack.addArrangedSubview(versionLabel)
+        stack.setCustomSpacing(16, after: versionLabel)
 
-        // 描述
         let description = """
-        TTDock 为 macOS Dock 提供 Windows 11 风格的点击切换功能。
+        为 macOS Dock 提供 Windows 11 风格的点击切换功能。
 
-        • 点击 Dock 图标隐藏/显示应用窗口
+        • 点击 Dock 图标隐藏 / 显示应用窗口
         • 支持自定义动效和速度
         • 统计每日隐藏次数
         """
         let descLabel = NSTextField(wrappingLabelWithString: description)
-        descLabel.font = NSFont.systemFont(ofSize: 13)
-        descLabel.alignment = .center
-        // 设置最大宽度以便自动换行
-        descLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
+        descLabel.font = NSFont.systemFont(ofSize: 12)
+        descLabel.textColor = .labelColor
+        descLabel.alignment = .left
+        descLabel.preferredMaxLayoutWidth = 260
         stack.addArrangedSubview(descLabel)
+        stack.setCustomSpacing(16, after: descLabel)
 
-        // 占位
-        stack.addArrangedSubview(NSView())
-
-        // 版权
         let copyright = NSTextField(labelWithString: "© 2025 TTDock. All rights reserved.")
         copyright.font = NSFont.systemFont(ofSize: 11)
         copyright.textColor = .tertiaryLabelColor
@@ -368,12 +307,50 @@ class ViewController: NSViewController, NSTabViewDelegate {
         return container
     }
 
-    // MARK: - Actions
+    // MARK: - 日期选择
 
-    @objc private func dateChanged() {
-        selectedDate = datePicker.dateValue
-        refreshStatistics()
+    @objc private func showDatePicker(_ sender: NSButton) {
+        if let popover = datePopover, popover.isShown {
+            popover.close()
+            return
+        }
+
+        let picker = NSDatePicker()
+        picker.datePickerStyle = .clockAndCalendar
+        picker.datePickerElements = .yearMonthDay
+        picker.datePickerMode = .single
+        picker.maxDate = Date()
+        picker.dateValue = selectedDate
+        picker.target = self
+        picker.action = #selector(pickerChanged(_:))
+
+        let todayButton = NSButton(title: "回到今天", target: self, action: #selector(goToToday))
+        todayButton.bezelStyle = .rounded
+
+        let stack = NSStackView(views: [picker, todayButton])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+        stack.layoutSubtreeIfNeeded()
+        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
+
+        let content = NSViewController()
+        content.view = stack
+
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = content
+        popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+        datePopover = popover
     }
+
+    @objc private func pickerChanged(_ sender: NSDatePicker) {
+        updateDate(sender.dateValue)
+        datePopover?.close()
+    }
+
+    // MARK: - Actions
 
     @objc private func previousDay() {
         if let newDate = Calendar.current.date(byAdding: .day, value: -1, to: selectedDate) {
@@ -391,84 +368,12 @@ class ViewController: NSViewController, NSTabViewDelegate {
 
     @objc private func goToToday() {
         updateDate(Date())
+        datePopover?.close()
     }
 
     private func updateDate(_ date: Date) {
         selectedDate = date
-        datePicker.dateValue = selectedDate
         refreshStatistics()
-    }
-
-    // MARK: - Data Refresh
-
-    @objc private func refreshStatistics() {
-        // 确保 UI 元素已加载
-        guard chartView != nil, gravityBallView != nil else { return }
-
-        let stats = HideStatisticsManager.shared.getStatsForDate(selectedDate)
-
-        // 1. 更新总计
-        let total = stats.reduce(0) { $0 + $1.count }
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "M月d日"
-        totalLabel.stringValue = "\(dateFormatter.string(from: selectedDate)) 总计: \(total) 次"
-
-        // 2. 更新图表
-        chartView.data = stats
-        gravityBallView.data = stats
-
-        // 3. 更新列表
-        listStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        if stats.isEmpty {
-            // 空态占位：保持与有数据时类似的高度感和对齐
-            let emptyContainer = NSView()
-            emptyContainer.translatesAutoresizingMaskIntoConstraints = false
-            listStackView.addArrangedSubview(emptyContainer)
-
-            // 至少占据 200pt 高度以便垂直居中
-            emptyContainer.heightAnchor.constraint(equalToConstant: 200).isActive = true
-            emptyContainer.widthAnchor.constraint(equalTo: listStackView.widthAnchor).isActive = true
-
-            let emptyLabel = NSTextField(labelWithString: "📅 该日期暂无统计数据")
-            emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-            emptyLabel.textColor = .tertiaryLabelColor
-            emptyLabel.font = NSFont.systemFont(ofSize: 14)
-            emptyLabel.alignment = .center
-            emptyContainer.addSubview(emptyLabel)
-
-            NSLayoutConstraint.activate([
-                emptyLabel.centerXAnchor.constraint(equalTo: emptyContainer.centerXAnchor),
-                emptyLabel.centerYAnchor.constraint(equalTo: emptyContainer.centerYAnchor),
-            ])
-        } else {
-            let maxCount = stats.first?.count ?? 1
-            for stat in stats {
-                let item = StatsListItemView()
-                item.translatesAutoresizingMaskIntoConstraints = false
-                item.stat = stat
-                item.maxCount = maxCount
-                listStackView.addArrangedSubview(item)
-
-                // 宽度撑满 StackView
-                item.widthAnchor.constraint(equalTo: listStackView.widthAnchor).isActive = true
-                item.heightAnchor.constraint(equalToConstant: 44).isActive = true
-            }
-        }
-
-        // 触发布局刷新
-        listStackView.layoutSubtreeIfNeeded()
-        // 调整 DocumentView 大小以适应 StackView 内容
-        if let docView = listScrollView.documentView {
-            // 宽度匹配 ScrollView contentSize，高度匹配 StackView
-            let contentH = listStackView.frame.height
-            let minH = listScrollView.contentSize.height
-            docView.frame.size = NSSize(width: listScrollView.contentSize.width, height: max(contentH, minH))
-
-            // 还需要约束 DocumentView 中的 StackView 宽度
-            // 我们可以通过约束 StackView 宽度等于 DocumentView 宽度来实现自适应
-            // (已经在 setupUI 中大致做了，确切地说是 StackView.width == DocumentView.width)
-        }
     }
 
     @objc private func clearAllData(_: Any?) {
@@ -485,22 +390,81 @@ class ViewController: NSViewController, NSTabViewDelegate {
         }
     }
 
-    @objc private func viewModeChanged(_ sender: NSSegmentedControl) {
-        updateViewMode(selectedSegment: sender.selectedSegment)
+    // MARK: - Data Refresh
+
+    private func refreshStatistics() {
+        guard gravityBallView != nil else { return }
+
+        let stats = HideStatisticsManager.shared.getStatsForDate(selectedDate)
+        let calendar = Calendar.current
+        let isToday = calendar.isDateInToday(selectedDate)
+
+        // 1. 顶部：日期 + 总数
+        let total = stats.reduce(0) { $0 + $1.count }
+        totalLabel.stringValue = "\(total)"
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 EEEE"
+        let dateText = formatter.string(from: selectedDate)
+        dateCaptionLabel.stringValue = isToday ? "今天 · \(dateText)" : dateText
+
+        formatter.dateFormat = "M月d日"
+        dateButton.title = isToday ? "今天" : formatter.string(from: selectedDate)
+        nextButton.isEnabled = !isToday
+        nextButton.contentTintColor = isToday ? .quaternaryLabelColor : .secondaryLabelColor
+
+        // 2. 重力球
+        gravityBallView.data = stats
+
+        // 3. 列表
+        listStackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+
+        guard !stats.isEmpty else {
+            let empty = makeEmptyState()
+            listStackView.addArrangedSubview(empty)
+            empty.widthAnchor.constraint(equalTo: listStackView.widthAnchor).isActive = true
+            return
+        }
+
+        let maxCount = stats.first?.count ?? 1
+        for stat in stats {
+            let item = StatsListItemView()
+            item.translatesAutoresizingMaskIntoConstraints = false
+            item.stat = stat
+            item.maxCount = maxCount
+            listStackView.addArrangedSubview(item)
+            item.widthAnchor.constraint(equalTo: listStackView.widthAnchor).isActive = true
+            item.heightAnchor.constraint(equalToConstant: 52).isActive = true
+        }
     }
 
-    private func updateViewMode(selectedSegment: Int? = nil) {
-        let segment = selectedSegment ?? viewModeSegment.selectedSegment
-        let isGravityMode = segment == 1
+    private func makeEmptyState() -> NSView {
+        let container = NSView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.heightAnchor.constraint(equalToConstant: 140).isActive = true
 
-        chartView.isHidden = isGravityMode
-        gravityBallView.isHidden = !isGravityMode
+        let icon = NSImageView()
+        icon.image = NSImage(systemSymbolName: "tray", accessibilityDescription: nil)
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 28, weight: .light)
+        icon.contentTintColor = .tertiaryLabelColor
 
-        if isGravityMode {
-            gravityBallView.startSimulation()
-        } else {
-            gravityBallView.stopSimulation()
-        }
+        let label = NSTextField(labelWithString: "该日期暂无统计数据")
+        label.font = NSFont.systemFont(ofSize: 13)
+        label.textColor = .tertiaryLabelColor
+
+        let stack = NSStackView(views: [icon, label])
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 8
+        container.addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+        ])
+        return container
     }
 }
 
@@ -509,5 +473,38 @@ class ViewController: NSViewController, NSTabViewDelegate {
 class FlippedView: NSView {
     override var isFlipped: Bool {
         return true
+    }
+}
+
+/// 圆角卡片背景（随外观自动切换颜色）
+final class CardView: NSView {
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 16
+        layer?.masksToBounds = true
+        layer?.borderWidth = 0.5
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        wantsLayer = true
+        layer?.cornerRadius = 16
+        layer?.masksToBounds = true
+        layer?.borderWidth = 0.5
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.quaternarySystemFill.cgColor
+            layer?.borderColor = NSColor.separatorColor.cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
