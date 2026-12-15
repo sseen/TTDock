@@ -7,14 +7,17 @@
 #   0. 自动构建 .app (xcodebuild)
 #   1. 打包 .app 为 DMG
 #   2. Sparkle EdDSA 签名
-#   3. 上传到 GitHub Releases (sseen/ohmydock)
+#   3. 上传到 GitHub Releases (默认 sseen/TTDock)
 #   4. 更新 appcast.xml
 #   5. 推送更新
 #   6. 清理临时文件
 #
 # 使用方法：
+#   export DEVELOPER_ID="Developer ID Application: Your Name (TEAM_ID)"
+#   export TEAM_ID="TEAM_ID"                  # 可选，用于公证提示
+#   export NOTARY_PROFILE="ttdock-notary"     # 可选，默认 ttdock-notary
+#   export RELEASE_REPO="sseen/TTDock"        # 可选，默认 sseen/TTDock
 #   ./scripts/release.sh
-#   （无需参数，自动构建并发布）
 #
 # 前置依赖：
 #   - brew install create-dmg
@@ -24,17 +27,17 @@
 set -e
 
 # 配置
-RELEASE_REPO="sseen/ohmydock"
+RELEASE_REPO="${RELEASE_REPO:-sseen/TTDock}"
 APP_NAME="TTDock"
-DMG_VOLUME_NAME="OhMyDock"
+DMG_VOLUME_NAME="${DMG_VOLUME_NAME:-TTDock}"
 SCHEME="TTDock"
 CONFIGURATION="Release"
 
-# 签名和公证配置
-DEVELOPER_ID="Developer ID Application: shuainan sun (4N44FM69KH)"
-TEAM_ID="4N44FM69KH"
+# 签名和公证配置（通过环境变量注入，避免硬编码个人开发者信息）
+DEVELOPER_ID="${DEVELOPER_ID:-}"
+TEAM_ID="${TEAM_ID:-}"
 # 公证凭据存储在 Keychain 中，profile 名称
-NOTARY_PROFILE="ttdock-notary"
+NOTARY_PROFILE="${NOTARY_PROFILE:-ttdock-notary}"
 
 # 颜色输出
 RED='\033[0;31m'
@@ -79,8 +82,16 @@ if ! gh auth status &> /dev/null; then
     exit 1
 fi
 
+# 检查签名环境变量
+if [ -z "$DEVELOPER_ID" ]; then
+    log_error "未设置环境变量 DEVELOPER_ID"
+    log_info '请先设置: export DEVELOPER_ID="Developer ID Application: Your Name (TEAM_ID)"'
+    rm -rf "$WORK_DIR"
+    exit 1
+fi
+
 # 步骤 0: 构建 .app
-log_info "步骤 0/6: 构建 ${APP_NAME}.app..."
+log_info "步骤 0/8: 构建 ${APP_NAME}.app..."
 
 cd "$PROJECT_DIR"
 xcodebuild -scheme "$SCHEME" \
@@ -173,7 +184,7 @@ log_info "步骤 4/8: 提交公证 (可能需要几分钟)..."
 if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" > /dev/null 2>&1; then
     log_warn "公证凭据未配置"
     log_warn "请运行以下命令配置:"
-    log_warn "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id YOUR_APPLE_ID --team-id $TEAM_ID"
+    log_warn "  xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id YOUR_APPLE_ID --team-id ${TEAM_ID:-YOUR_TEAM_ID}"
     log_warn "跳过公证步骤"
 else
     NOTARY_OUTPUT=$(xcrun notarytool submit "$DMG_PATH" \
@@ -231,7 +242,7 @@ log_info "步骤 7/8: 上传到 GitHub Releases..."
 
 # Tag 格式: v{VERSION}.{BUILD} 例如 v1.0.34
 TAG_NAME="v${VERSION}.${BUILD_NUMBER}"
-RELEASE_TITLE="OhMyDock ${VERSION} (Build ${BUILD_NUMBER})"
+RELEASE_TITLE="TTDock ${VERSION} (Build ${BUILD_NUMBER})"
 RELEASE_NOTES="Release version ${VERSION} (Build ${BUILD_NUMBER})"
 
 # 检查 release 是否已存在
@@ -255,8 +266,8 @@ DOWNLOAD_URL="https://github.com/${RELEASE_REPO}/releases/download/${TAG_NAME}/$
 # 步骤 8: 更新 appcast.xml
 log_info "步骤 8/8: 更新 appcast.xml..."
 
-# 克隆开源仓库
-REPO_DIR="${WORK_DIR}/ohmydock"
+# 克隆发布仓库
+REPO_DIR="${WORK_DIR}/release-repo"
 git clone --depth 1 "https://github.com/${RELEASE_REPO}.git" "$REPO_DIR" > /dev/null 2>&1
 
 APPCAST_FILE="${REPO_DIR}/appcast.xml"
@@ -269,19 +280,19 @@ cat > "$APPCAST_FILE" << EOF
 <?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
-        <title>OhMyDock Updates</title>
-        <description>OhMyDock application updates</description>
+        <title>TTDock Updates</title>
+        <description>TTDock application updates</description>
         <language>en</language>
         <item>
             <title>Version ${VERSION}</title>
             <description><![CDATA[
-                <h2>OhMyDock ${VERSION}</h2>
+                <h2>TTDock ${VERSION}</h2>
                 <p>Latest release</p>
             ]]></description>
             <pubDate>${PUB_DATE}</pubDate>
             <sparkle:version>${BUILD_NUMBER}</sparkle:version>
             <sparkle:shortVersionString>${VERSION}</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:minimumSystemVersion>14.6</sparkle:minimumSystemVersion>
             <enclosure 
                 url="${DOWNLOAD_URL}"
                 length="${DMG_SIZE}"

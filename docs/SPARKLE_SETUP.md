@@ -22,8 +22,10 @@
 
 | 键 | 说明 | 示例值 |
 |---|---|---|
-| `SUFeedURL` | appcast.xml 的 URL | `https://raw.githubusercontent.com/你的用户名/TTDock/main/appcast.xml` |
+| `SUFeedURL` | appcast.xml 的 URL | `https://raw.githubusercontent.com/<your-github-username>/TTDock/main/appcast.xml` |
 | `SUPublicEDKey` | EdDSA 公钥（步骤 3 生成） | `xxxxx...` |
+
+> **说明**：官方版本的 Releases 与 `appcast.xml` 均托管在 [`sseen/TTDock`](https://github.com/sseen/TTDock)（`https://raw.githubusercontent.com/sseen/TTDock/main/appcast.xml`）。Fork 或自建分发时请替换为你自己的仓库地址。
 
 ---
 
@@ -63,7 +65,7 @@ create-dmg \
   --icon-size 100 \
   --icon "TTDock.app" 150 190 \
   --app-drop-link 450 190 \
-  "/Users/x0s1n/Downloads/TTDock.dmg" \
+  "./build/TTDock.dmg" \
   "/path/to/TTDock.app"
 ```
 
@@ -74,7 +76,7 @@ create-dmg \
 find ~/Library/Developer/Xcode/DerivedData -name "sign_update" -type f 2>/dev/null | head -1
 
 # 签名
-/path/to/sign_update /Users/x0s1n/Downloads/TTDock.dmg
+/path/to/sign_update ./build/TTDock.dmg
 ```
 
 **输出示例：**
@@ -86,7 +88,7 @@ sparkle:edSignature="xxxxx..." length="1234567"
 
 1. 在 GitHub 仓库创建新 Release
 2. 上传 TTDock.dmg
-3. 记录下载 URL：`https://github.com/你的用户名/TTDock/releases/download/v1.0.0/TTDock.dmg`
+3. 记录下载 URL：`https://github.com/<your-github-username>/TTDock/releases/download/v1.0.0/TTDock.dmg`
 
 ### 4.4 更新 appcast.xml
 
@@ -98,7 +100,7 @@ sparkle:edSignature="xxxxx..." length="1234567"
     <sparkle:version>32</sparkle:version>
     <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
     <enclosure 
-        url="https://github.com/你的用户名/TTDock/releases/download/v1.0.1/TTDock.dmg"
+        url="https://github.com/<your-github-username>/TTDock/releases/download/v1.0.1/TTDock.dmg"
         sparkle:edSignature="上面签名输出的值"
         length="DMG文件大小(字节)"
         type="application/octet-stream"

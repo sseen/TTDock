@@ -31,7 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     // MARK: - SPUUpdaterDelegate
 
     func feedURLString(for _: SPUUpdater) -> String? {
-        return "https://raw.githubusercontent.com/sseen/ohmydock/main/appcast.xml"
+        return "https://raw.githubusercontent.com/sseen/TTDock/main/appcast.xml"
     }
 
     // MARK: - 应用生命周期

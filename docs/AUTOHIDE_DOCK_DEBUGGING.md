@@ -256,8 +256,8 @@ macOS Dock 点击有自己的处理逻辑，我们的代码是"旁观者"。要�
 
 ## 代码变更文件
 
-- [DockClickMonitor.swift](file:///Users/bestskip/Downloads/source/demos/TTDock/TTDock/DockClickMonitor.swift) - 核心检测逻辑重构
-- [AppStateTracker.swift](file:///Users/bestskip/Downloads/source/demos/TTDock/TTDock/AppStateTracker.swift) - 延迟隐藏修复
+- [DockClickMonitor.swift](../TTDock/DockClickMonitor.swift) - 核心检测逻辑重构
+- [AppStateTracker.swift](../TTDock/AppStateTracker.swift) - 延迟隐藏修复
 
 ---
 
